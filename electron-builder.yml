@@ -1,0 +1,40 @@
+appId: com.livenote.app
+productName: LiveNote
+directories:
+  output: dist
+  buildResources: build
+npmRebuild: false
+electronLanguages: [en-GB, en-US]
+files:
+  - out/**
+  - package.json
+  # Only the Windows x64 version of the speech engine is needed.
+  - '!node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**'
+  - '!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**'
+  # The browser version of the speech engine isn't used.
+  - '!node_modules/onnxruntime-web/**'
+  - '!node_modules/@huggingface/transformers/dist/*.web*'
+  - '!node_modules/@img/sharp-wasm32/**'
+  - '!node_modules/@emnapi/**'
+  - '!node_modules/**/*.{map,d.ts,d.mts,d.cts}'
+# Native files can't be loaded from inside the app archive.
+asarUnpack:
+  - node_modules/onnxruntime-node/**
+  - node_modules/@img/**
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  artifactName: LiveNote-Setup-${version}.${ext}
+  # Uninstalling never deletes notes.
+  deleteAppDataOnUninstall: false
+# Where LiveNote gets its updates. Building never uploads anything.
+publish:
+  provider: github
+  owner: HytexLy
+  repo: noteappthing
