@@ -17,6 +17,8 @@ A Windows note-taking app for SACE students. There's no login, and your notes ar
 
 Run `dist/LiveNote-Setup-1.1.0.exe`. This file isn't in Git, so you can build it using the steps below or share it directly. The installer isn't code-signed, so Windows may show a warning.
 
+To use LiveNote without installing it, extract `dist/LiveNote-1.1.0-Windows.7z` (it's under 100 MB) and open `LiveNote.exe`. Windows 11 can extract .7z files from File Explorer; older versions need [7-Zip](https://www.7-zip.org). This copy keeps notes in the same place as the installed app, but it can't update itself, so download new versions by hand.
+
 Version 1.0.0 can't update itself, so install 1.1.0 over it. Your notes are kept. After that, LiveNote checks for updates when it opens, downloads them in the background, and installs them when you close it or choose **Restart to update**. Windows may ask for permission. You can also check in Settings > Updates.
 
 ## Set up
@@ -44,7 +46,7 @@ Use a current version of Node.js (tested with 24).
 | `npm run dev` | Runs the app while you work on it |
 | `npm test` | Runs the unit tests |
 | `npm run test:app` | Builds and tests the real app with temporary data and a pretend Ollama server |
-| `npm run dist` | Builds the installer in `dist/` |
+| `npm run dist` | Builds the installer and the ready-to-run .7z in `dist/` |
 
 The options for `test:app` are at the top of `tests/app.e2e.mjs`.
 

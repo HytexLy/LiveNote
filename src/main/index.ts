@@ -1,5 +1,5 @@
-import { mkdirSync } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
+import { existsSync, mkdirSync } from 'node:fs'
+import { dirname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, screen, session, shell } from 'electron'
 import type { MainEvent } from '../shared/types'
@@ -219,8 +219,8 @@ else {
     const dataDir = app.getPath('userData')
     mkdirSync(dataDir, { recursive: true })
     const updater = createUpdater(
-      // Tests can only get updates from their own server.
-      app.isPackaged && (!testDir || !!process.env.LIVENOTE_UPDATE_URL),
+      // Tests can only get updates from their own server. The ready-to-run copy has no installer, so it can't update itself.
+      app.isPackaged && (testDir ? !!process.env.LIVENOTE_UPDATE_URL : existsSync(join(dirname(process.execPath), `Uninstall ${app.getName()}.exe`))),
       testDir && process.env.LIVENOTE_UPDATE_URL,
       (status) => emit({ type: 'update-status', status })
     )

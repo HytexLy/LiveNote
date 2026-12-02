@@ -5,6 +5,8 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   main: {
     build: {
+      // The AI and document libraries are bundled in, so shrinking them makes LiveNote smaller and quicker to start.
+      minify: true,
       rollupOptions: {
         input: {
           index: resolve('src/main/index.ts'),

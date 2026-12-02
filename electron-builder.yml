@@ -5,27 +5,48 @@ directories:
   buildResources: build
 npmRebuild: false
 electronLanguages: [en-GB, en-US]
+# Removes Electron's graphics card files that LiveNote doesn't use.
+afterPack: build/afterPack.cjs
 files:
   - out/**
   - package.json
   # Only the Windows x64 version of the speech engine is needed.
   - '!node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**'
   - '!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**'
+  # The speech engine runs on the CPU, so the graphics card files aren't needed.
+  - '!node_modules/onnxruntime-node/bin/napi-v6/win32/x64/{DirectML,dxcompiler,dxil}.dll'
+  # These are only used when the speech engine is first downloaded, not when it runs.
+  - '!node_modules/onnxruntime-node/{script,lib}/**'
+  - '!node_modules/{adm-zip,global-agent}/**'
   # The browser version of the speech engine isn't used.
   - '!node_modules/onnxruntime-web/**'
-  - '!node_modules/@huggingface/transformers/dist/*.web*'
+  - '!node_modules/{protobufjs,flatbuffers,long}/**'
+  - '!node_modules/@huggingface/transformers/{src,types}/**'
+  - '!node_modules/@huggingface/transformers/dist/{*.web*,*.min.*,transformers.js,transformers.node.cjs,ort-*}'
   - '!node_modules/@img/sharp-wasm32/**'
   - '!node_modules/@emnapi/**'
-  - '!node_modules/**/*.{map,d.ts,d.mts,d.cts}'
+  - '!node_modules/**/*.{map,d.ts,d.mts,d.cts,md}'
+  # The speech engine's library imports sharp for images, which LiveNote never uses, so a tiny stand-in replaces it.
+  - '!node_modules/sharp/**'
+  - '!node_modules/@img/**'
+  - from: build/sharp-stub
+    to: node_modules/sharp
 # Native files can't be loaded from inside the app archive.
 asarUnpack:
   - node_modules/onnxruntime-node/**
-  - node_modules/@img/**
 win:
   target:
+    # The installer, which can update itself.
     - target: nsis
       arch: [x64]
+    # A ready-to-run copy: extract it and open LiveNote.exe.
+    - target: 7z
+      arch: [x64]
   icon: build/icon.ico
+  # The .7z's name. The installer sets its own below.
+  artifactName: LiveNote-${version}-Windows.${ext}
+# The installer and the .7z are both already compressed, so zipping them doesn't make them smaller.
+compression: maximum
 nsis:
   oneClick: false
   perMachine: false

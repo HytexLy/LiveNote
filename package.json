@@ -15,16 +15,14 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:app": "npm run build && node tests/app.e2e.mjs",
-    "dist": "npm run typecheck && npm run build && electron-builder --win nsis --publish never"
+    "dist": "npm run typecheck && npm run build && electron-builder --win --publish never"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.15.0",
     "@huggingface/transformers": "^4.3.2",
-    "electron-updater": "^6.8.11",
-    "mammoth": "^1.13.0",
-    "unpdf": "^2.2.3"
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.15.0",
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.0",
     "@tiptap/core": "^3.35.1",
     "@tiptap/extension-table": "^3.35.1",
@@ -41,12 +39,14 @@
     "electron-vite": "^6.0.0",
     "katex": "^0.19.1",
     "lucide-react": "^1.84.0",
+    "mammoth": "^1.13.0",
     "marked": "^18.4.0",
     "mathlive": "^0.111.4",
     "playwright-core": "^1.65.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
+    "unpdf": "^2.2.3",
     "vite": "^8.4.0",
     "vitest": "^5.1.2",
     "zustand": "^5.1.0"

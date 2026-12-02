@@ -1,0 +1,6 @@
+{
+  "name": "sharp",
+  "version": "0.0.0-livenote",
+  "description": "Stands in for sharp, which the speech engine's library imports but LiveNote never uses. Leaving it out makes the installer smaller.",
+  "main": "index.js"
+}
