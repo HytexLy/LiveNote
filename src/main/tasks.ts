@@ -70,9 +70,9 @@ const ACTIONS: Record<ChatRequest['action'], string> = {
   improve:
     'Improve the selected text, or the whole note if nothing is selected. Fix mistakes, make it clearer and add any important missing details, but keep the student’s meaning and structure. Reply with only the improved notes, ready to put in the document. Don’t add an introduction or comments.',
   graph:
-    'Make the graph the student describes. If they haven’t described one, make the most useful accurate graph for the selected text or note. If a graph is selected and they ask for a change, change that graph. Choose the parts that suit it best. Reply with one graph code block, then one or two sentences on what it shows. If it can’t be drawn with these parts, such as a circuit or another diagram without axes, explain why instead.',
+    'Make the graph the student describes. If they haven’t described one, make the most useful accurate graph for the selected text or note. If a graph is selected and they ask for a change, change that graph. Choose the parts that suit it best. Reply with one graph code block, then one or two short sentences on what it shows. Don’t add an introduction, headings, lists or any other explanation. If it can’t be drawn with these parts, such as a circuit or another diagram without axes, explain why in one or two sentences instead.',
   equation:
-    'Write the equation or equations that fit the selected text or request. Reply with display maths, then a short list saying what each symbol means, with units where they apply.',
+    'Write the equation or equations that fit the selected text or request. Reply with only the equation or equations in display maths, then one short sentence saying what it is or what it describes. Don’t add an introduction, headings, a list of symbols, working or any other explanation.',
   missed:
     'Compare the class transcript with the student’s notes. List the important points from the transcript that the notes are missing, written so they can be added to the notes. The transcript was made automatically, so point out anything that may have been misheard. If nothing important is missing, say so.',
   summarise:
@@ -146,7 +146,7 @@ function fitGraph(graph: Record<string, any>): Record<string, any> {
 interface GraphReply { graph: Record<string, any>; explanation: string }
 
 const GRAPH_REPLY =
-  'For this reply, use JSON instead of Markdown. Put the graph in "graph" and the sentences about it in "explanation". Leave out any parts of the graph that aren’t needed. If it can’t be drawn, only fill in the title, and use "explanation" to say why.'
+  'For this reply, use JSON instead of Markdown. Put the graph in "graph" and one or two short sentences about it in "explanation". Leave out any parts of the graph that aren’t needed. If it can’t be drawn, only fill in the title, and use "explanation" to say why.'
 
 /** Undoes JSON escapes in LaTeX, such as \t in \text. */
 const fixEscapes = (text: string) =>
@@ -287,6 +287,50 @@ export function asksForGraph({ message, selection, history }: Pick<ChatRequest, 
   return !CHANGE.test(message) && new RegExp(`\\b${GRAPH_WORDS}\\b`, 'i').test(message) && !!findGraphExample(message)
 }
 
+/** Such as "write the equation for kinetic energy", but not "make notes on this equation". */
+const WRITE_EQUATION = new RegExp(
+  `${POLITE}(?:make|write|give|create|generate|show|derive|find|balance)(?: me)?\\b(?:(?!\\b(?:notes?|questions?|quiz|flashcards?|summary|essay|explanation|graphs?|plots?)\\b)[^.?!\\n])*\\b(?:equations?|formulas?|formulae|expressions?)\\b`, 'i'
+)
+
+/** True if a chat message clearly asks for an equation. Questions about one are normal questions. */
+export const asksForEquation = ({ message }: Pick<ChatRequest, 'message'>): boolean => WRITE_EQUATION.test(message)
+
+/** Inline maths can contain full stops, so it's hidden while sentences are split. */
+function sentences(text: string): string[] {
+  const maths: string[] = []
+  const hidden = text.replace(/\$[^$\n]+\$/g, (m) => `\u0000${maths.push(m) - 1}\u0000`)
+  return hidden.split(/(?<=[.!?])\s+(?=[^a-z\s])/).map((s) => s.replace(/\u0000(\d+)\u0000/g, (_, i) => maths[Number(i)]).trim()).filter(Boolean)
+}
+
+/** The first prose paragraph of some text, without headings, list markers or "where" lists. */
+function firstProse(text: string, count: number): string {
+  const paragraph = text.split(/\n\s*\n/).map((p) => p.trim()).find((p) => p && !/^#/.test(p) && !/^where\b/i.test(p))
+  if (!paragraph) return ''
+  const plain = paragraph.split('\n').filter((line) => !/^\s*([-*+]|\d+[.)])\s/.test(line)).join(' ').trim()
+  return sentences(plain || paragraph.replace(/^\s*([-*+]|\d+[.)])\s+/gm, '')).slice(0, count).join(' ')
+}
+
+/** Keeps a graph reply to the graph and one or two sentences. Replies without a graph say why, so they're kept. */
+export function trimGraphReply(text: string): string {
+  const match = text.match(/```graph\b[\s\S]*?\n```/)
+  if (!match) return text
+  const after = text.slice(match.index! + match[0].length).replace(/```graph\b[\s\S]*?\n```/g, '')
+  return join(match[0], firstProse(after, 2) || firstProse(text.slice(0, match.index), 2))
+}
+
+/** Keeps an equation reply to its display maths and one sentence. Replies without display maths are kept. */
+export function trimEquationReply(text: string): string {
+  const blocks = [...text.matchAll(/\$\$[\s\S]+?\$\$/g)]
+  if (!blocks.length) return text
+  const first = blocks[0].index!
+  const last = blocks.at(-1)!
+  const between = text.slice(first, last.index! + last[0].length).replace(/\$\$[\s\S]+?\$\$/g, '\n\n')
+  // The sentence normally comes after the maths. "The ideal gas law:" before it isn't a summary.
+  const before = firstProse(text.slice(0, first), 1)
+  const summary = firstProse(text.slice(last.index! + last[0].length), 1) || firstProse(between, 1) || (/:\s*$/.test(before) ? '' : before)
+  return join(...blocks.map((b) => b[0]), summary)
+}
+
 /** The graph a message changes, if it changes one. */
 function graphToChange({ message, selection, history }: ChatRequest): string {
   if (isGraphBlock(selection)) return selection
@@ -385,8 +429,9 @@ export class Tasks {
     const isGraph = request.action === 'graph' || (request.action === 'chat' && asksForGraph(request))
     const vectors = isGraph && this.vectorGraph(request)
     if (vectors) return { text: vectors, notice }
+    const isEquation = !isGraph && (request.action === 'equation' || (request.action === 'chat' && asksForEquation(request)))
     const usesSchema = isGraph && this.ai.provider() === 'ollama'
-    const instructions = join(ACTIONS[isGraph ? 'graph' : request.action], isGraph && graphHelp(request))
+    const instructions = join(ACTIONS[isGraph ? 'graph' : isEquation ? 'equation' : request.action], isGraph && graphHelp(request))
     const about = join(request.message, request.selection || request.noteText, request.transcript.slice(0, 8000))
     const used = request.history.reduce((sum, t) => sum + t.content.length, 0) + instructions.length +
       request.noteText.length + request.selection.length + request.transcript.length + request.message.length +
@@ -415,7 +460,8 @@ export class Tasks {
       return { text: await this.makeGraph(ask, request), notice: join(notice, 'The AI worked this graph out itself, so check it before you use it.') }
     }
     const reply = await this.ai.generate({ ...ask, onDelta: (text) => this.delta(request.requestId, text) })
-    return { text: reply.text, notice: join(notice, reply.notice) || undefined }
+    const text = isGraph ? trimGraphReply(reply.text) : isEquation ? trimEquationReply(reply.text) : reply.text
+    return { text, notice: join(notice, reply.notice) || undefined }
   }
 
   /** Shortens an AI reply for a note. Markers stand for graphs, equations and tables, which the page puts back. */
@@ -529,7 +575,7 @@ export class Tasks {
   private async graphReply(ask: AiRequest, request: ChatRequest) {
     const { data } = await this.ai.generateJson<GraphReply>({ ...ask, schema: GRAPH_SCHEMA })
     const source = JSON.stringify(markExample(fitGraph(tidyGraph(plainLabels(data.graph))), request))
-    const explanation = fixEscapes(data.explanation).trim()
+    const explanation = sentences(fixEscapes(data.explanation).trim()).slice(0, 2).join(' ')
     return { text: join('```graph\n' + source + '\n```', explanation), problem: sourceProblem(source), explanation }
   }
 
