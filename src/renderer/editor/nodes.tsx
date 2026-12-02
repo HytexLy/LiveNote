@@ -13,7 +13,7 @@ import { newSketch, type SketchData } from '../sketch'
 import { SketchView } from '../SketchView'
 import { attempt, openDialog } from '../store'
 import { IconButton, promptDialog } from '../ui'
-import { chemistryIn, EquationDialog } from './EquationDialog'
+import { EquationDialog } from './EquationDialog'
 import { EquationField, type After } from './EquationField'
 import { GraphDialog } from './GraphDialog'
 import { baseExtensions, Graph, ImageBlock, IMAGE_WIDTHS, MathBlock, MathInline, Sketch } from './schema'
@@ -29,9 +29,11 @@ const sketchDialog = (data: unknown, isNew: boolean) =>
   openDialog<SketchData>((close) => <SketchDialog {...{ data, isNew, close }} />)
 
 const EDIT_EQUATION = 'edit-equation'
+/** An equation that was just added with Alt+=, which starts being edited straight away. */
+let editWhenShown: number | null = null
 
 /**
- * Edits an equation in the note, or opens the right dialog for a graph, sketch, image or chemistry.
+ * Edits an equation in the note, or opens the right dialog for a graph, sketch or image.
  * Returns false if the node can't be edited.
  */
 export function editNode(editor: Editor, position: number | undefined, fullEditor = false): boolean {
@@ -63,7 +65,7 @@ export function editNode(editor: Editor, position: number | undefined, fullEdito
     }
   }
   if (!ask[type.name]) return false
-  if (!fullEditor && 'latex' in attrs && chemistryIn(attrs.latex) === null) {
+  if (!fullEditor && 'latex' in attrs) {
     const dom = editor.view.nodeDOM(position)
     const view = dom instanceof Element ? dom.querySelector('[data-equation]') : null
     if (view) {
@@ -97,6 +99,22 @@ const insert = (editor: Editor, type: string, attrs: Record<string, unknown>) =>
 export async function insertEquation(editor: Editor): Promise<void> {
   const result = await equationDialog('', false, true)
   if (result) insert(editor, result.block ? 'mathBlock' : 'mathInline', { latex: result.latex })
+}
+
+/** Adds an empty equation where the cursor is and starts editing it there, as Word does. */
+export function insertEquationHere(editor: Editor): boolean {
+  if (!editor.isEditable) return false
+  if (!startInsert(editor).insertContent({ type: 'mathInline', attrs: { latex: '' } }).run()) return false
+  // The cursor is just after the new equation.
+  editWhenShown = editor.state.selection.from - 1
+  const dom = editor.view.nodeDOM(editWhenShown)
+  const view = dom instanceof Element ? dom.querySelector('[data-equation]') : null
+  // It may already be on the page.
+  if (view) {
+    editWhenShown = null
+    view.dispatchEvent(new Event(EDIT_EQUATION))
+  }
+  return true
 }
 
 export async function insertGraph(editor: Editor): Promise<void> {
@@ -148,6 +166,10 @@ function Equation({ editor, node, getPos, updateAttributes, block = false }: Rea
     const el = view.current!
     const start = () => setEditing(true)
     el.addEventListener(EDIT_EQUATION, start)
+    if (editWhenShown !== null && editWhenShown === getPos()) {
+      editWhenShown = null
+      start()
+    }
     return () => el.removeEventListener(EDIT_EQUATION, start)
   }, [])
 
@@ -237,6 +259,7 @@ const Keys = Extension.create({
         void insertEquation(this.editor)
         return true
       },
+      'Alt-=': () => insertEquationHere(this.editor),
       Enter: () => {
         const { selection } = this.editor.state
         return selection instanceof NodeSelection && editNode(this.editor, selection.from)

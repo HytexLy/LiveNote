@@ -4,6 +4,10 @@ export const MAX_VECTORS = 12
 
 type Parts = { dx: number; dy: number }
 
+/** A vector named with one letter, such as v or F_{1}, gets a tilde under it, as handwritten vectors have. */
+export const vectorName = (label: string): string =>
+  /^\p{L}(?:_\{[^{}]*\})?$/u.test(label.trim()) ? label.trim().replace(/^\p{L}/u, '$&~') : label
+
 /** Removes tiny errors, such as cos 90° not being exactly 0. */
 const clean = (n: number, size: number) => (Math.abs(n) < 1e-10 * size ? 0 : n)
 const exact = (n: number) => Number(n.toPrecision(10))
@@ -86,7 +90,7 @@ export function vectorLines(vectors: GraphVectors | null): { lines: VectorLine[]
     const value = look.showValue ? describeVector(vector, unit, compass).replace(size, size.replaceAll(' ', ' ')) : ''
     const line: VectorLine = {
       x1: x, y1: y, x2: x + vector.dx * scale, y2: y + vector.dy * scale, arrow: 'end',
-      label: [look.label, value].filter(Boolean).join(' = '), color: look.color, dashed: look.dashed, lane: 0
+      label: [vectorName(look.label), value].filter(Boolean).join(' = '), color: look.color, dashed: look.dashed, lane: 0
     }
     while (lines.some((other) => other.lane === line.lane && overlap(other, line))) line.lane++
     lines.push(line)

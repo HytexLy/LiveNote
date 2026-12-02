@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { MathView } from '../MathView'
 import { Modal } from '../ui'
-import { createMathField, setUpMathField, valueOf } from './mathField'
+import { isChemistry } from './chemistry'
+import { createMathField, setUpMathField, underTilde } from './mathField'
 
 type Key = [label: string, latex: string, name: string]
 const KEYS: { name: string; keys: Key[] }[] = [
@@ -29,6 +30,7 @@ const KEYS: { name: string; keys: Key[] }[] = [
     name: 'Vectors and matrices',
     keys: [
       ['\\vec{v}', '\\vec{#@}', 'Vector'], ['\\overrightarrow{AB}', '\\overrightarrow{#@}', 'Vector between points'], ['\\hat{n}', '\\hat{#@}', 'Unit vector'],
+      [underTilde('a'), underTilde('#@'), 'Tilde under (vector)'],
       ['\\binom{a}{b}', '\\begin{pmatrix}#?\\\\#?\\end{pmatrix}', 'Column vector'],
       ['\\begin{smallmatrix}a&b\\\\c&d\\end{smallmatrix}', '\\begin{bmatrix}#?&#?\\\\#?&#?\\end{bmatrix}', '2 by 2 matrix'],
       ['\\{', '\\begin{cases}#?&#?\\\\#?&#?\\end{cases}', 'Function in parts'], ['\\cdot', '\\cdot', 'Dot product'],
@@ -43,28 +45,20 @@ const KEYS: { name: string; keys: Key[] }[] = [
   }
 ]
 
-const CHEMISTRY: [label: string, text: string, name: string][] = [
-  ['→', ' -> ', 'Forms'], ['⇌', ' <=> ', 'Equilibrium'], ['⁺', '^+', 'Positive ion'], ['⁻', '^-', 'Negative ion'],
-  ['²⁺', '^2+', 'Charge of 2+'], ['(s)', '(s)', 'Solid'], ['(l)', '(l)', 'Liquid'], ['(g)', '(g)', 'Gas'], ['(aq)', '(aq)', 'In water'],
-  ['↑', ' ^', 'Gas given off'], ['↓', ' v', 'Solid formed']
+const CHEMISTRY: Key[] = [
+  ['\\rightarrow', '\\rightarrow', 'Forms'], ['\\rightleftharpoons', '\\rightleftharpoons', 'Equilibrium'],
+  ['\\xrightarrow{\\text{heat}}', '\\xrightarrow{\\text{#?}}', 'Conditions over the arrow'],
+  ['\\mathrm{X}^{+}', '#@^{+}', 'Positive ion'], ['\\mathrm{X}^{-}', '#@^{-}', 'Negative ion'], ['\\mathrm{X}^{n+}', '#@^{#?+}', 'Charge'],
+  ['\\mathrm{X}_{n}', '#@_{#?}', 'Subscript'], ['\\mathrm{(s)}', '(s)', 'Solid'], ['\\mathrm{(l)}', '(l)', 'Liquid'], ['\\mathrm{(g)}', '(g)', 'Gas'],
+  ['\\mathrm{(aq)}', '(aq)', 'In water'], ['\\uparrow', '\\uparrow', 'Gas given off'], ['\\downarrow', '\\downarrow', 'Solid formed'],
+  ['\\cdot', '\\cdot', 'Water of crystallisation'], ['\\Delta', '\\Delta', 'Change (delta)']
 ]
-
-/** Returns what's inside \ce{…}, if that's the whole equation. */
-export function chemistryIn(latex: string): string | null {
-  const inner = latex.trim().match(/^\\ce\{([\s\S]*)\}$/)?.[1]
-  if (inner === undefined) return null
-  let depth = 0
-  for (const char of inner) {
-    if (char === '{') depth++
-    if (char === '}' && --depth < 0) return null
-  }
-  return depth === 0 ? inner : null
-}
 
 type Field = ReturnType<typeof createMathField>
 
-function MathInput({ latex, field, onChange, onSubmit }: {
+function MathInput({ latex, chemistry, field, onChange, onSubmit }: {
   latex: string
+  chemistry: boolean
   field: RefObject<Field | null>
   onChange: (latex: string) => void
   onSubmit: () => void
@@ -77,10 +71,11 @@ function MathInput({ latex, field, onChange, onSubmit }: {
   useEffect(() => {
     const created = createMathField({
       onChange: (value) => handlers.current.onChange(value),
-      onSubmit: () => handlers.current.onSubmit()
+      onSubmit: () => handlers.current.onSubmit(),
+      chemistry
     })
     holder.current!.append(created.mf)
-    setUpMathField(created.mf)
+    setUpMathField(created.mf, chemistry)
     created.load(latex)
     created.mf.focus()
     field.current = created
@@ -90,16 +85,23 @@ function MathInput({ latex, field, onChange, onSubmit }: {
     }
   }, [])
 
+  useEffect(() => {
+    field.current?.setChemistry(chemistry)
+    field.current?.mf.focus()
+  }, [chemistry])
+
   return (
     <>
       <div className="math-field" ref={holder} />
-      <div className="tabs" role="group" aria-label="Symbols">
-        {KEYS.map((k, i) => (
-          <button key={k.name} type="button" aria-pressed={i === group} onClick={() => setGroup(i)}>{k.name}</button>
-        ))}
-      </div>
+      {!chemistry && (
+        <div className="tabs" role="group" aria-label="Symbols">
+          {KEYS.map((k, i) => (
+            <button key={k.name} type="button" aria-pressed={i === group} onClick={() => setGroup(i)}>{k.name}</button>
+          ))}
+        </div>
+      )}
       <div className="math-keys">
-        {KEYS[group].keys.map(([label, insert, name]) => (
+        {(chemistry ? CHEMISTRY : KEYS[group].keys).map(([label, insert, name]) => (
           <button
             key={name} type="button" title={name} aria-label={name}
             onClick={() => {
@@ -107,40 +109,16 @@ function MathInput({ latex, field, onChange, onSubmit }: {
               const { mf, reset } = field.current
               reset()
               mf.insert(insert, { format: 'latex', focus: true, selectionMode: 'placeholder' })
-              onChange(valueOf(mf))
+              mf.dispatchEvent(new InputEvent('input'))
             }}
           >
             <MathView latex={label} />
           </button>
         ))}
       </div>
-      <p className="hint">Type <kbd>/</kbd> for a fraction, <kbd>^</kbd> for a power, <kbd>_</kbd> for a subscript, or words such as sqrt, pi and theta. Space leaves a power and adds a space. Words and units are upright, and 69* becomes 69°. The arrow keys move between parts.</p>
-    </>
-  )
-}
-
-function ChemistryInput({ text, onChange }: { text: string; onChange: (text: string) => void }) {
-  const input = useRef<HTMLInputElement>(null)
-  useEffect(() => input.current?.focus(), [])
-  const insert = (value: string) => {
-    const el = input.current!
-    el.focus()
-    el.setRangeText(value, el.selectionStart ?? text.length, el.selectionEnd ?? text.length, 'end')
-    onChange(el.value)
-  }
-  return (
-    <>
-      <div className="chem-preview"><MathView latex={`\\ce{${text}}`} block /></div>
-      <label className="field">
-        Chemical equation
-        <input ref={input} value={text} placeholder="2H2 + O2 -> 2H2O" spellCheck={false} onChange={(e) => onChange(e.target.value)} />
-      </label>
-      <div className="math-keys">
-        {CHEMISTRY.map(([label, value, name]) => (
-          <button key={name} type="button" title={name} aria-label={name} onClick={() => insert(value)}>{label}</button>
-        ))}
-      </div>
-      <p className="hint">Numbers are placed for you, so type H2SO4 or Cu^2+. Put conditions above the arrow with -&gt;[heat].</p>
+      {chemistry
+        ? <p className="hint">Numbers after a symbol become subscripts, so type H2SO4. Type <kbd>^</kbd> for a charge, such as Cu^2+, and <kbd>_</kbd> for any subscript. States such as (aq) go in the subscript. Type -&gt; for an arrow and &lt;=&gt; for equilibrium. Space leaves a charge or subscript.</p>
+        : <p className="hint">Type <kbd>/</kbd> for a fraction, <kbd>^</kbd> for a power, <kbd>_</kbd> for a subscript, or words such as sqrt, pi and theta. Space leaves a power and adds a space. Words and units are upright, 69* becomes 69°, and a~ puts a tilde under a. The arrow keys move between parts.</p>}
     </>
   )
 }
@@ -153,11 +131,10 @@ export function EquationDialog({ latex: initial, block, isNew, close }: {
 }) {
   const [latex, setLatex] = useState(initial)
   const [ownLine, setOwnLine] = useState(block)
-  const [mode, setMode] = useState<'maths' | 'chemistry'>(chemistryIn(initial) !== null ? 'chemistry' : 'maths')
-  const chemistry = chemistryIn(latex)
+  const [chemistry, setChemistry] = useState(isChemistry(initial))
   const field = useRef<Field | null>(null)
   const submit = () => {
-    const value = (mode === 'maths' ? field.current?.finish() : undefined) ?? latex.trim()
+    const value = field.current?.finish() ?? latex.trim()
     if (value) close({ latex: value, block: ownLine })
   }
   return (
@@ -179,26 +156,21 @@ export function EquationDialog({ latex: initial, block, isNew, close }: {
     >
       <form id="equation" className="stack" onSubmit={(e) => { e.preventDefault(); submit() }}>
         <div className="segmented" role="group" aria-label="Equation type">
-          <button type="button" aria-pressed={mode === 'maths'} onClick={() => setMode('maths')}>Maths</button>
-          <button
-            type="button" aria-pressed={mode === 'chemistry'} disabled={Boolean(latex.trim()) && chemistry === null}
-            title={latex.trim() && chemistry === null ? 'Clear the equation to use chemistry' : undefined}
-            onClick={() => setMode('chemistry')}
-          >
-            Chemistry
-          </button>
+          <button type="button" aria-pressed={!chemistry} onClick={() => setChemistry(false)}>Maths</button>
+          <button type="button" aria-pressed={chemistry} onClick={() => setChemistry(true)}>Chemistry</button>
         </div>
-        {mode === 'maths'
-          ? <MathInput latex={latex} field={field} onChange={setLatex} onSubmit={submit} />
-          : <ChemistryInput text={chemistry ?? ''} onChange={(text) => setLatex(text.trim() ? `\\ce{${text}}` : '')} />}
+        <MathInput latex={latex} chemistry={chemistry} field={field} onChange={setLatex} onSubmit={submit} />
         <label className="field">
           LaTeX
           <textarea
             className="code" rows={2} value={latex} spellCheck={false}
             onChange={(e) => {
-              setLatex(e.target.value)
-              field.current?.load(e.target.value)
-              if (mode === 'chemistry' && chemistryIn(e.target.value) === null) setMode('maths')
+              const value = e.target.value
+              setLatex(value)
+              const chem = value.trim() ? isChemistry(value) : chemistry
+              setChemistry(chem)
+              field.current?.setChemistry(chem)
+              field.current?.load(value)
             }}
           />
         </label>

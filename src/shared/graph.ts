@@ -1,5 +1,5 @@
 import type { GraphPoint, GraphSpec, GraphVectors } from './types'
-import { compile } from './expression'
+import { compile, readFormula } from './expression'
 import { MAX_VECTORS, toParts, vectorLines } from './vectors'
 
 export const PLOT_COLOURS = ['blue', 'red', 'green', 'purple', 'orange']
@@ -33,6 +33,7 @@ const withoutLatex = (value: string): string =>
     .replace(/\$([^$]*[\\_^][^$]*)\$/g, (_, maths: string) => maths.replace(/([_^])([\p{L}\d])/gu, '$1{$2}'))
     .replace(/\\(?:ce|text|mathrm|mathit|mathbf)\{((?:[^{}]|\{[^{}]*\})*)\}/g, '$1')
     .replace(/\^\{?\\circ\}?/g, '°')
+    .replace(/\\(?:utilde\{|underset\{\\sim\}\{)(\\?[\p{L}]+)\}/gu, '$1~')
     .replace(/\\([A-Za-z]+) ?/g, (all, name: string) => LATEX[name] ?? all)
 
 const text = (value: unknown, max = 120): string => (typeof value === 'string' ? value.slice(0, max) : '')
@@ -88,7 +89,11 @@ function readEdge(value: unknown, spec: Edges): string {
 /** The height of an area's edge at any x. */
 function edgeHeight(edge: string, spec: Edges): (x: number) => number {
   const [, kind, position] = edge.match(/^(function|curve) (\d+)$/) ?? []
-  if (kind === 'function') return compile(spec.functions[Number(position) - 1].expr)
+  if (kind === 'function') {
+    const formula = readFormula(spec.functions[Number(position) - 1].expr)
+    if (formula.vertical) throw new Error('Shaded areas can only use y = formulas.')
+    return formula.fn
+  }
   if (kind !== 'curve') return compile(edge)
   const path = curvePath(spec.curves[Number(position) - 1])
   if (path.some(([x], i) => i > 0 && x <= path[i - 1][0])) throw new Error('Shaded areas can only use curves that go from left to right.')
@@ -215,7 +220,9 @@ function readRanges(raw: Raw, spec: Omit<GraphSpec, keyof Box>): Box {
     const heights: number[] = []
     if (usable(xMin) && usable(xMax)) {
       for (const f of spec.functions) {
-        const run = compile(f.expr)
+        const formula = readFormula(f.expr)
+        if (formula.vertical) continue
+        const run = formula.fn
         for (let i = 0; i <= 100; i++) heights.push(run(xMin + ((xMax - xMin) * i) / 100))
       }
     }
@@ -262,7 +269,7 @@ export function readGraph(value: unknown): GraphSpec {
 
   const functions = (Array.isArray(raw.functions) ? raw.functions : []).slice(0, MAX_FUNCTIONS).map((f: any) => {
     const expr = text(f?.expr, 300)
-    compile(expr)
+    readFormula(expr)
     return { expr, label: label(f.label), color: colour(f.color), dashed: f.dashed === true }
   })
   const curves = items(raw.curves, 'curves', MAX_FUNCTIONS).map((c) => {
@@ -429,6 +436,15 @@ export function ticks(min: number, max: number, target: number): number[] {
 }
 
 /** Finds the points on a curve. Starts a new line wherever the curve isn't defined or jumps, such as at an asymptote. */
+/** The lines that draw a formula such as "y = x^2" or "x = y^2 {y > 0}". */
+export function formulaPaths(expr: string, spec: Box): GraphPoint[][] {
+  const { vertical, fn } = readFormula(expr)
+  if (!vertical) return curve(fn, spec)
+  // x = formulas are drawn on their side, then turned back.
+  const turned = { xMin: spec.yMin, xMax: spec.yMax, yMin: spec.xMin, yMax: spec.xMax }
+  return curve(fn, turned).map((line) => line.map(([y, x]) => [x, y] as GraphPoint))
+}
+
 export function curve(fn: (x: number) => number, spec: Box): GraphPoint[][] {
   const { xMin, xMax, yMin, yMax } = spec
   const height = yMax - yMin

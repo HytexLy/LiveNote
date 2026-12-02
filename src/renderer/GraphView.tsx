@@ -1,7 +1,7 @@
-import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { GraphPoint, GraphSpec } from '../shared/types'
-import { compile, rightSide } from '../shared/expression'
-import { areaShapes, curve, curvePath, fitLine, readGraph, ticks } from '../shared/graph'
+import { readFormula } from '../shared/expression'
+import { areaShapes, curvePath, formulaPaths, fitLine, readGraph, ticks } from '../shared/graph'
 import { vectorLines } from '../shared/vectors'
 import {
   aroundArrow, aroundPoint, atPoint, besideLine, clipLine, LINE_HEIGHT, pastEnds, placeLabels, placeVectorLabels, plainLabel, richParts, textWidth, wrapLabel,
@@ -156,7 +156,7 @@ function layOut(original: GraphSpec, W: number) {
   const xLabelTop = bottom + xSpace + 14
   const height = xLabelTop + Math.max(1, xLabel.length) * LINE_HEIGHT - 6
 
-  const functions = spec.functions.map((f) => ({ ...f, paths: curve(compile(f.expr), spec).map((line) => line.map(toPlot)) }))
+  const functions = spec.functions.map((f) => ({ ...f, paths: formulaPaths(f.expr, spec).map((line) => line.map(toPlot)) }))
   const curves = spec.curves.map((c) => ({ ...c, paths: [curvePath(c).map(toPlot)] }))
   const areas = spec.areas.map((a) => ({ ...a, shapes: areaShapes(a, spec) }))
   const vectors = vectorLines(spec.vectors)
@@ -245,7 +245,7 @@ function layOut(original: GraphSpec, W: number) {
         return part ? [besideLine(part[0], part[1], along)] : []
       })
       requests.push({
-        text: item.label || ('expr' in item ? `y = ${rightSide(item.expr)}` : ''), optional: true,
+        text: item.label || ('expr' in item ? readFormula(item.expr).text : ''), optional: true,
         spots: (w, h) => spots.flatMap((spot) => spot(w, h))
       })
     }
@@ -300,7 +300,7 @@ function Legend({ spec, scatter }: { spec: GraphSpec; scatter: ReturnType<typeof
   const block = (color: string) => <rect x="4" y="1" width="12" height="12" rx="2" style={{ fill: paint(color) }} />
   const sets = spec.bars?.series ?? []
   const items = [
-    ...spec.functions.map((f) => ({ text: f.label || `y = ${rightSide(f.expr)}`, key: line(f.color, f.dashed) })),
+    ...spec.functions.map((f) => ({ text: f.label || readFormula(f.expr).text, key: line(f.color, f.dashed) })),
     ...spec.curves.map((c) => ({ text: c.label, key: line(c.color, c.dashed) })),
     ...scatter.flatMap((s, i) => [
       { text: s.label, key: <path d={MARKERS[i]} transform="translate(11 7)" style={{ fill: paint(s.color) }} /> },
@@ -316,8 +316,42 @@ function Legend({ spec, scatter }: { spec: GraphSpec; scatter: ReturnType<typeof
   return <ul className="graph-legend">{items.map((item, i) => <LegendItem key={i} text={item.text}>{item.key}</LegendItem>)}</ul>
 }
 
-export const GraphView = memo(function GraphView({ spec: value }: { spec: unknown }) {
+/** Where a line now goes, after it's dragged. */
+export type LineMove = { x1: number; y1: number; x2: number; y2: number }
+/** A dragged vector's new x and y parts, and how far its start moved since the last change. */
+export type VectorMove = { dx: number; dy: number; moveX: number; moveY: number }
+
+/** Dragged lines and vectors snap to this step. */
+const SNAP = 0.5
+const snap = (n: number) => Math.round(n / SNAP) * SNAP + 0
+
+type Drag = {
+  kind: 'line' | 'vector'
+  at: number
+  part: 'start' | 'end' | 'body'
+  /** Where the pointer was, in the graph's own units. */
+  from: GraphPoint
+  /** Turns a pointer position into the graph's units. Kept from when the drag started, so the graph doesn't move under the pointer. */
+  toGraph: (e: PointerEvent) => GraphPoint
+  line: LineMove
+  scale: number
+  last: string
+  /** Where the start was at the last change. */
+  sent: GraphPoint
+}
+
+export const GraphView = memo(function GraphView({ spec: value, onMoveLine, onMoveVector }: {
+  spec: unknown
+  /** If given, lines can be dragged into place. */
+  onMoveLine?: (at: number, line: LineMove) => void
+  /** If given, vectors can be dragged into place. */
+  onMoveVector?: (at: number, vector: VectorMove) => void
+}) {
   const clip = useId()
+  const svg = useRef<SVGSVGElement>(null)
+  const drag = useRef<Drag | null>(null)
+  const moves = useRef({ onMoveLine, onMoveVector })
+  moves.current = { onMoveLine, onMoveVector }
   const figure = useRef<HTMLElement>(null)
   const [width, setWidth] = useState(MAX_W)
   const result = useMemo(() => {
@@ -350,10 +384,60 @@ export const GraphView = memo(function GraphView({ spec: value }: { spec: unknow
   const right = plot.x + plot.w
   const middle = plot.x + plot.w / 2
 
+  /** The lines and vectors that can be dragged. The resultant can't, as it comes from the others. */
+  const draggable = layout.lines.flatMap((line, i): { line: typeof line; kind: Drag['kind']; at: number }[] => {
+    if (i < spec.lines.length) return onMoveLine ? [{ line, kind: 'line', at: i }] : []
+    const at = i - spec.lines.length
+    return onMoveVector && spec.vectors && at < spec.vectors.items.length ? [{ line, kind: 'vector', at }] : []
+  })
+
+  const startDrag = (e: PointerEvent<SVGElement>, kind: Drag['kind'], at: number, part: Drag['part']) => {
+    const box = svg.current?.getScreenCTM()
+    if (e.button !== 0 || !box) return
+    e.preventDefault()
+    e.stopPropagation()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const inverse = box.inverse()
+    const toGraph = (event: PointerEvent): GraphPoint => {
+      const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(inverse)
+      return [xMin + ((point.x - plot.x) / plot.w) * (xMax - xMin), yMax - ((point.y - plot.y) / plot.h) * (yMax - yMin)]
+    }
+    const line = layout.lines[kind === 'line' ? at : spec.lines.length + at]
+    drag.current = {
+      kind, at, part, toGraph, from: toGraph(e), last: '',
+      line: { x1: line.x1, y1: line.y1, x2: line.x2, y2: line.y2 }, scale: spec.vectors?.scale || 1, sent: [line.x1, line.y1]
+    }
+  }
+
+  const moveDrag = (e: PointerEvent<SVGElement>) => {
+    const d = drag.current
+    if (!d) return
+    const [x, y] = d.toGraph(e)
+    let { x1, y1, x2, y2 } = d.line
+    if (d.part === 'start') [x1, y1] = [snap(x), snap(y)]
+    else if (d.part === 'end') [x2, y2] = [snap(x), snap(y)]
+    else {
+      // The whole thing moves, with its start on the grid.
+      const [dx, dy] = [snap(x1 + x - d.from[0]) - x1, snap(y1 + y - d.from[1]) - y1]
+      ;[x1, y1, x2, y2] = [x1 + dx, y1 + dy, x2 + dx, y2 + dy]
+    }
+    const key = [x1, y1, x2, y2].join()
+    if (key === d.last) return
+    d.last = key
+    if (d.kind === 'line') moves.current.onMoveLine?.(d.at, { x1, y1, x2, y2 })
+    else moves.current.onMoveVector?.(d.at, { dx: (x2 - x1) / d.scale, dy: (y2 - y1) / d.scale, moveX: x1 - d.sent[0], moveY: y1 - d.sent[1] })
+    d.sent = [x1, y1]
+  }
+
+  const endDrag = () => {
+    drag.current = null
+  }
+  const dragging = { onPointerMove: moveDrag, onPointerUp: endDrag, onPointerCancel: endDrag }
+
   return (
     <figure className="graph" ref={figure}>
       {spec.title && <figcaption><RichHtml text={spec.title} /></figcaption>}
-      <svg viewBox={`0 0 ${width} ${layout.height}`} role="img" aria-label={describe(spec)}>
+      <svg ref={svg} viewBox={`0 0 ${width} ${layout.height}`} role="img" aria-label={describe(spec)}>
         <clipPath id={clip}>
           <rect x={plot.x} y={plot.y} width={plot.w} height={plot.h} />
         </clipPath>
@@ -435,6 +519,16 @@ export const GraphView = memo(function GraphView({ spec: value }: { spec: unknow
           <circle key={i} className="graph-point" cx={px(p.x)} cy={py(p.y)} r="4.5">
             <title>{`${p.label ? `${plainLabel(p.label)}: ` : ''}${tickLabel(p.x)}, ${tickLabel(p.y)}`}</title>
           </circle>
+        ))}
+        {draggable.map(({ line, kind, at }) => (
+          <g key={`${kind}-${at}`} className="graph-drag">
+            <title>{kind === 'line' ? 'Drag to move this line, or drag an end to change it' : 'Drag to move this vector, or drag its tip to change it'}</title>
+            <path className="graph-drag-body" d={`M${line.start[0]} ${line.start[1]}L${line.end[0]} ${line.end[1]}`} onPointerDown={(e) => startDrag(e, kind, at, 'body')} {...dragging} />
+            {kind === 'line' && (
+              <circle className="graph-drag-end" cx={line.start[0]} cy={line.start[1]} r="6" onPointerDown={(e) => startDrag(e, kind, at, 'start')} {...dragging} />
+            )}
+            <circle className="graph-drag-end" cx={line.end[0]} cy={line.end[1]} r="6" onPointerDown={(e) => startDrag(e, kind, at, 'end')} {...dragging} />
+          </g>
         ))}
         {layout.labels.map((label, i) => label.lines.map((line, at) => (
           <text

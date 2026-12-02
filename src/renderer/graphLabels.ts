@@ -19,17 +19,22 @@ export interface LabelRequest {
 }
 export interface PlacedLabel { lines: string[]; x: number; y: number }
 
+/** a~ puts a tilde under a, as handwritten vectors have. */
+const withTildes = (text: string): string => text.replace(/(\p{L})~/gu, '$1̰')
+
 /** Splits a label into normal text, subscripts such as _{a} and superscripts such as ^{-1}. */
 export function richParts(text: string): { text: string; kind: '' | 'sub' | 'sup' }[] {
   return text.split(/([_^]\{[^{}]*\})/).filter(Boolean).map((part) =>
-    /^[_^]\{[^{}]*\}$/.test(part) ? { text: part.slice(2, -1), kind: part[0] === '_' ? 'sub' : 'sup' } : { text: part, kind: '' }
+    /^[_^]\{[^{}]*\}$/.test(part)
+      ? { text: withTildes(part.slice(2, -1)), kind: part[0] === '_' ? 'sub' : 'sup' }
+      : { text: withTildes(part), kind: '' }
   )
 }
 
 export const plainLabel = (text: string): string => richParts(text).map((part) => part.text).join('').replaceAll(' ', ' ')
 
 export const textWidth = (text: string): number =>
-  richParts(text).reduce((sum, part) => sum + [...part.text].length * CHAR_WIDTH * (part.kind ? 0.78 : 1), 0)
+  richParts(text).reduce((sum, part) => sum + [...part.text.replace(/\p{M}/gu, '')].length * CHAR_WIDTH * (part.kind ? 0.78 : 1), 0)
 
 /** Splits a label into lines of up to about `max` characters, without splitting words or at non-breaking spaces. */
 export function wrapLabel(text: string, max = 24): string[] {

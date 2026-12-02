@@ -1,6 +1,7 @@
 import { MathfieldElement } from 'mathlive'
 import 'mathlive/fonts.css'
-import { isWord, tidyEquation, trimEquation, UNWANTED } from './equationText'
+import { chemistryLatex, normaliseChemistry, tidyChemistry, wrapChemistry } from './chemistry'
+import { GREEK, isWord, tidyEquation, trimEquation, UNWANTED } from './equationText'
 
 // The fonts come with the app, and typing is silent.
 MathfieldElement.fontsDirectory = null
@@ -10,20 +11,36 @@ const SPACE = '\\:'
 
 export const valueOf = (mf: MathfieldElement) => mf.getValue('latex-without-placeholders')
 
+let mathShortcuts: MathfieldElement['inlineShortcuts'] | null = null
+/** Chemistry has arrows, but no shortcuts that would change element symbols. */
+const CHEMISTRY_SHORTCUTS = { '->': '\\rightarrow', '<=>': '\\rightleftharpoons', '<->': '\\rightleftharpoons', '*': '\\cdot' }
+
+/** A tilde under a letter, as handwritten vectors have. */
+export const underTilde = (letter: string) => `\\underset{\\sim}{${letter}}`
+
 /** Set up after the field is on the page, as MathLive needs that. */
-export function setUpMathField(mf: MathfieldElement): void {
+export function setUpMathField(mf: MathfieldElement, chemistry = false): void {
   mf.menuItems = []
   mf.mathModeSpace = SPACE
-  const shortcuts = { ...mf.inlineShortcuts }
-  for (const name of UNWANTED) delete shortcuts[name]
-  // Otherwise, typing sintheta makes an integral.
-  mf.inlineShortcuts = { ...shortcuts, sint: '\\sin t', sintheta: '\\sin\\theta' }
+  if (!mathShortcuts) {
+    const shortcuts = { ...mf.inlineShortcuts }
+    for (const name of UNWANTED) delete shortcuts[name]
+    // Otherwise, typing sintheta makes an integral.
+    mathShortcuts = { ...shortcuts, sint: '\\sin t', sintheta: '\\sin\\theta' }
+  }
+  mf.inlineShortcuts = chemistry ? CHEMISTRY_SHORTCUTS : mathShortcuts
+  mf.letterShapeStyle = chemistry ? 'upright' : 'tex'
+  mf.smartFence = !chemistry
 }
 
-/** Makes a field for typing equations, where words, units, spaces and degrees look right. */
-export function createMathField({ onChange, onSubmit }: {
+/**
+ * Makes a field for typing equations, where words, units, spaces and degrees look right.
+ * In chemistry, numbers and states go in subscripts, and the value is marked as chemistry.
+ */
+export function createMathField({ onChange, onSubmit, chemistry: startAsChemistry = false }: {
   onChange: (latex: string) => void
   onSubmit: (latex: string) => void
+  chemistry?: boolean
 }) {
   const mf = new MathfieldElement()
   mf.mathVirtualKeyboardPolicy = 'manual'
@@ -35,6 +52,24 @@ export function createMathField({ onChange, onSubmit }: {
   let word: { text: string; before: string; selection: MathfieldElement['selection'] } | null = null
   let afterStar = false
   let typed = false
+  let chemistry = startAsChemistry
+  const out = (latex: string) => (chemistry ? wrapChemistry(latex) : latex)
+  const model = () => (mf as any)._mathfield?.model
+  /** Where the cursor is after the last part of the equation, outside any subscript. */
+  const rootEnd = (): number => {
+    const body = model()?.root?.body
+    return body?.length ? model().offsetOf(body[body.length - 1]) : mf.lastOffset
+  }
+  /** Puts numbers and states in subscripts, but only at the end, so the cursor isn't moved. */
+  const tidyChemistryAtEnd = (always = false) => {
+    if (!chemistry || mf.mode === 'latex') return
+    if (!always && !(mf.selectionIsCollapsed && mf.position === rootEnd())) return
+    const latex = valueOf(mf)
+    const tidied = tidyChemistry(latex)
+    if (tidied === normaliseChemistry(latex)) return
+    mf.setValue(tidied, { silenceNotifications: true })
+    mf.position = rootEnd()
+  }
 
   /** Symbols such as "int" can appear while a word is being typed, so it's put back as a word. */
   const finishWord = () => {
@@ -55,6 +90,7 @@ export function createMathField({ onChange, onSubmit }: {
   }
   const tidy = (): string => {
     const latex = valueOf(mf)
+    if (chemistry) return mf.mode !== 'latex' ? tidyChemistry(latex) : latex
     return typed && mf.mode !== 'latex' ? tidyEquation(latex) : latex
   }
 
@@ -62,9 +98,15 @@ export function createMathField({ onChange, onSubmit }: {
     finishWord()
     finishStar()
     // Space leaves a power or subscript, as well as adding a space.
-    const branch = (mf as any)._mathfield?.model?.at(mf.position)?.parentBranch
+    const branch = model()?.at(mf.position)?.parentBranch
     if (branch === 'superscript' || branch === 'subscript') mf.executeCommand('moveAfterParent')
     mf.mode = 'math'
+    if (chemistry) {
+      // Spaces in chemistry are worked out when it's shown.
+      tidyChemistryAtEnd()
+      onChange(out(valueOf(mf)))
+      return
+    }
     mf.insert(SPACE, { format: 'latex', mode: 'math', selectionMode: 'after', silenceNotifications: true })
     const tidied = tidy()
     if (mf.position === mf.lastOffset && mf.getValue('latex') === valueOf(mf) && tidied !== valueOf(mf)) {
@@ -75,13 +117,28 @@ export function createMathField({ onChange, onSubmit }: {
     onChange(valueOf(mf))
   }
 
+  /** Puts a tilde under the letter before the cursor, if there is one. */
+  const addTilde = (): boolean => {
+    const at = mf.position
+    if (!mf.selectionIsCollapsed || at < 1 || mf.mode !== 'math') return false
+    const before = mf.getValue(at - 1, at, 'latex').trim()
+    const letter = /^[A-Za-z]$/.test(before) || (before.startsWith('\\') && GREEK.includes(before.slice(1)))
+    if (!letter) return false
+    mf.executeCommand('deleteBackward')
+    mf.insert(underTilde(before), { format: 'latex', mode: 'math', selectionMode: 'after' })
+    return true
+  }
+
   const finish = (): string => {
     finishWord()
     finishStar()
     const latex = trimEquation(tidy())
     typed = false
-    if (latex !== valueOf(mf)) mf.setValue(latex, { silenceNotifications: true })
-    return latex
+    if (latex !== valueOf(mf)) {
+      mf.setValue(latex, { silenceNotifications: true })
+      if (chemistry) mf.position = rootEnd()
+    }
+    return out(latex)
   }
 
   /** Stops tracking what was just typed, such as when a symbol button is used. */
@@ -95,10 +152,24 @@ export function createMathField({ onChange, onSubmit }: {
     word = null
     afterStar = false
     typed = false
-    mf.setValue(latex, { silenceNotifications: true })
+    mf.setValue(chemistry ? chemistryLatex(latex) ?? latex : latex, { silenceNotifications: true })
   }
 
-  mf.addEventListener('input', () => onChange(valueOf(mf)))
+  /** Switches between maths and chemistry, keeping what was typed. */
+  const setChemistry = (on: boolean) => {
+    if (on === chemistry) return
+    chemistry = on
+    word = null
+    afterStar = false
+    if (mf.isConnected) setUpMathField(mf, on)
+    if (on) tidyChemistryAtEnd(true)
+    onChange(out(valueOf(mf)))
+  }
+
+  mf.addEventListener('input', () => {
+    tidyChemistryAtEnd()
+    onChange(out(valueOf(mf)))
+  })
   mf.addEventListener('pointerdown', () => {
     word = null
     afterStar = false
@@ -119,12 +190,22 @@ export function createMathField({ onChange, onSubmit }: {
       return
     }
     typed = true
+    if (e.key === '~' && !chemistry) {
+      finishWord()
+      afterStar = false
+      if (addTilde()) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+      }
+      return
+    }
     if (e.key === ' ') {
       e.preventDefault()
       e.stopImmediatePropagation()
       onSpace()
       return
     }
+    if (chemistry) return
     if (/^[A-Za-z]$/.test(e.key)) {
       if (word) word.text += e.key
       else if (mf.mode === 'math') {
@@ -141,5 +222,5 @@ export function createMathField({ onChange, onSubmit }: {
     afterStar = e.key === '*' && mf.mode === 'math' && mf.position > 0 && /\d$/.test(mf.getValue(mf.position - 1, mf.position, 'latex'))
   }, true)
 
-  return { mf, finish, reset, load }
+  return { mf, finish, reset, load, setChemistry, isChemistry: () => chemistry }
 }

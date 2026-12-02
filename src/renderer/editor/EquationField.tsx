@@ -2,6 +2,7 @@ import type { MathfieldElement } from 'mathlive'
 import { SquarePen } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { IconButton } from '../ui'
+import { isChemistry } from './chemistry'
 import { trimEquation } from './equationText'
 import { createMathField, setUpMathField } from './mathField'
 
@@ -40,7 +41,8 @@ export function EquationField({ latex, current, onChange, onDone, onFullEditor }
         saved.current = trimmed
         handlers.current.onChange(trimmed)
       },
-      onSubmit: (value) => finish(value, 'after')
+      onSubmit: (value) => finish(value, 'after'),
+      chemistry: isChemistry(original.current)
     })
     const { mf } = created
     field.current = created
@@ -67,7 +69,7 @@ export function EquationField({ latex, current, onChange, onDone, onFullEditor }
     const outer = wrapper.current!
     outer.addEventListener('focusout', onFocusOut)
     own.append(mf)
-    setUpMathField(mf)
+    setUpMathField(mf, created.isChemistry())
     created.load(original.current)
     mf.focus()
     mf.executeCommand('moveToMathfieldEnd')

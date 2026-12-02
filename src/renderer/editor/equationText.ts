@@ -1,8 +1,12 @@
-/** Names that become symbols in the equation editor, so they aren't treated as words. */
-export const SYMBOLS = [
+export const GREEK = [
   'alpha', 'beta', 'gamma', 'delta', 'epsilon', 'varepsilon', 'zeta', 'eta', 'theta', 'vartheta', 'iota', 'kappa', 'lambda', 'mu', 'nu',
   'xi', 'pi', 'rho', 'sigma', 'tau', 'upsilon', 'phi', 'varphi', 'chi', 'psi', 'omega', 'Gamma', 'Delta', 'Theta', 'Lambda', 'Xi', 'Pi',
-  'Sigma', 'Phi', 'Psi', 'Omega', 'sin', 'cos', 'tan', 'sec', 'cot', 'csc', 'cosec', 'sinh', 'cosh', 'tanh', 'arcsin', 'arccos', 'arctan',
+  'Sigma', 'Phi', 'Psi', 'Omega'
+]
+
+/** Names that become symbols in the equation editor, so they aren't treated as words. */
+export const SYMBOLS = [
+  ...GREEK, 'sin', 'cos', 'tan', 'sec', 'cot', 'csc', 'cosec', 'sinh', 'cosh', 'tanh', 'arcsin', 'arccos', 'arctan',
   'log', 'ln', 'exp', 'lim', 'max', 'min', 'sqrt', 'cbrt', 'nthroot', 'frac', 'int', 'defint', 'sum', 'prod', 'infty', 'infinity', 'nabla', 'grad', 'deg',
   'forall', 'exists', 'times', 'xx', 'oo', 'dx', 'dy', 'dt', 'det', 'gcd', 'lcm', 'iff'
 ]

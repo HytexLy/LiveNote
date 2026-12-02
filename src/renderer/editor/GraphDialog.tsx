@@ -1,10 +1,10 @@
 import { Plus, Trash2 } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { GraphPoint, GraphSpec, GraphVectors } from '../../shared/types'
-import { compile } from '../../shared/expression'
+import { readFormula } from '../../shared/expression'
 import { LINE_COLOURS, MAX_FUNCTIONS, MAX_LINES, MAX_SERIES, newGraph, PLOT_COLOURS, readGraph } from '../../shared/graph'
 import { MAX_VECTORS, toParts, toSizeAndAngle } from '../../shared/vectors'
-import { GraphView } from '../GraphView'
+import { GraphView, type LineMove, type VectorMove } from '../GraphView'
 import { messageOf } from '../store'
 import { confirmDialog, IconButton, Modal } from '../ui'
 
@@ -127,7 +127,7 @@ function toSpec(draft: Draft): GraphSpec {
     })
   )
   const used = functions.filter((f) => f.expr.trim())
-  used.forEach((f) => compile(f.expr))
+  used.forEach((f) => readFormula(f.expr))
   return readGraph({
     ...rest,
     ...limits,
@@ -285,6 +285,22 @@ export function GraphDialog({ spec, isNew, close }: { spec: unknown; isNew: bool
     // The first vector says where joined vectors start.
     if (vectors.joined && at === 0 && items[0]) items[0] = { ...items[0], start: vectors.items[0].start }
     change({ vectors: items.length ? { ...vectors, items } : null })
+  }
+  /** Writes back a line that was dragged in the preview. */
+  const moveLine = (at: number, { x1, y1, x2, y2 }: LineMove) => edit('lines', at, { start: `${x1}, ${y1}`, end: `${x2}, ${y2}` })
+  /** Writes back a vector that was dragged in the preview. */
+  const moveVector = (at: number, { dx, dy, moveX, moveY }: VectorMove) => {
+    if (!vectors) return
+    const text = vectorText(vectors.items[at].byParts, { dx, dy })
+    const tidy = (n: number) => String(Number(n.toPrecision(4)))
+    const part = { first: tidy(Number(text.first)), second: tidy(Number(text.second)) }
+    // Joined vectors start where the first one does, so moving any of them moves them all.
+    const startAt = vectors.joined ? 0 : at
+    const [x0, y0] = readPairs(vectors.items[startAt].start)[0] ?? [0, 0]
+    const start = `${Number((x0 + moveX).toPrecision(10))}, ${Number((y0 + moveY).toPrecision(10))}`
+    changeVectors({
+      items: vectors.items.map((v, i) => ({ ...v, ...(i === at ? part : {}), ...(i === startAt && (moveX || moveY) ? { start } : {}) }))
+    })
   }
   /** Keeps the same vector when changing how it's entered. */
   const setByParts = (at: number, byParts: boolean) => {
@@ -658,7 +674,7 @@ export function GraphDialog({ spec, isNew, close }: { spec: unknown; isNew: bool
           <Check label="Uses example values, not real data" checked={draft.example} change={(example) => change({ example })} />
         </div>
         <div className="graph-preview" aria-live="polite">
-          {result.spec ? <GraphView spec={result.spec} /> : <p className="notice">{result.error}</p>}
+          {result.spec ? <GraphView spec={result.spec} onMoveLine={moveLine} onMoveVector={moveVector} /> : <p className="notice">{result.error}</p>}
         </div>
       </div>
     </Modal>

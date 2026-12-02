@@ -310,12 +310,31 @@ const steps = async () => {
     await page.locator('.tiptap .katex').first().waitFor()
     await page.keyboard.press('Control+m')
     await button('Chemistry', modal()).click()
-    await modal().getByPlaceholder('2H2 + O2 -> 2H2O').fill('2H2 + O2 -> 2H2O')
-    await modal().locator('.katex').first().waitFor()
+    // Chemistry is typed in the same box as maths, and numbers and states go in the subscript.
+    await modal().locator('math-field').click()
+    await page.waitForTimeout(150)
+    await page.keyboard.type('2H2+O2->2H2O(l)', { delay: 5 })
+    await page.waitForTimeout(200)
+    const chemistry = await modal().locator('textarea').inputValue()
+    assert.match(chemistry, /^\{\\rm /)
+    assert.match(chemistry, /O_\{?2\}?\\rightarrow/)
+    assert.match(chemistry, /O_\{\(l\)\}/)
     await shot('03-chemistry')
     await button('Insert', modal()).click()
     assert.equal(await page.locator('.tiptap .katex-error').count(), 0)
     assert.ok(await page.locator('.tiptap .katex').count() >= 2)
+
+    // Alt+= adds an equation in the note, and a~ puts a tilde under a. Escape takes the empty equation away again.
+    await page.keyboard.press('Alt+Equal')
+    const inPlace = page.locator('.tiptap math-field')
+    await inPlace.waitFor()
+    await page.waitForTimeout(150)
+    await page.keyboard.type('a~', { delay: 20 })
+    await page.waitForTimeout(150)
+    assert.match(await inPlace.evaluate((el) => el.value), /\\underset\{\\sim\}\{a\}/)
+    await page.keyboard.press('Escape')
+    await inPlace.waitFor({ state: 'detached' })
+    assert.equal(await page.locator('.tiptap .inline-math').count(), 2)
   })
 
   await step('types words, units and degrees in equations, and edits them in the note', async () => {
@@ -390,9 +409,13 @@ const steps = async () => {
     await button('Save', modal()).click()
     assert.equal((await latex())[0], 'v=\\frac{s}{t}')
 
+    // Chemistry is edited in the note too.
+    const chemistry = (await latex())[1]
     await edit(1)
-    await modal().getByPlaceholder('2H2 + O2 -> 2H2O').waitFor()
-    await button('Cancel', modal()).click()
+    await ready()
+    await page.keyboard.press('Escape')
+    await field.waitFor({ state: 'detached' })
+    assert.equal((await latex())[1], chemistry)
 
     // Clearing an equation removes it.
     await edit(2)
@@ -1015,6 +1038,23 @@ const steps = async () => {
     const label = () => modal().locator('.graph svg').first().getAttribute('aria-label')
     await page.waitForFunction(() => /5 N at 53.1° above/.test(document.querySelector('dialog .graph svg')?.getAttribute('aria-label')))
     assert.match(await label(), /Resultant/)
+    // Dragging a vector moves it. Joined vectors all move with the first one's start.
+    const tips = modal().locator('.graph-drag-end')
+    assert.equal(await tips.count(), 2)
+    const centre = async (handle) => {
+      const box = await handle.boundingBox()
+      return [box.x + box.width / 2, box.y + box.height / 2]
+    }
+    const [[, firstTip], [, secondTip]] = [await centre(tips.nth(0)), await centre(tips.nth(1))]
+    const unit = (firstTip - secondTip) / 4
+    const [fromX, fromY] = await centre(modal().locator('.graph-drag-body').nth(1))
+    await page.mouse.move(fromX, fromY)
+    await page.mouse.down()
+    await page.mouse.move(fromX + unit / 2, fromY, { steps: 3 })
+    await page.mouse.move(fromX + unit, fromY, { steps: 3 })
+    await page.mouse.up()
+    assert.equal(await field('Start (vector 1)').inputValue(), '1, 0')
+    assert.equal(await field('y part (vector 2)').inputValue(), '4')
     await shot('52-vector-editor')
     await field('Show the resultant').scrollIntoViewIfNeeded()
     await shot('53-vector-editor')

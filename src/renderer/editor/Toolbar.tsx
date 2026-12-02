@@ -144,7 +144,7 @@ export function Toolbar({ editor }: { editor: Editor }) {
         <IconButton label="Dividing line" onClick={() => run().setHorizontalRule().run()}><Minus size={17} /></IconButton>
       </div>
       <div className="tool-group">
-        <button type="button" className="tool" title="Insert equation (Ctrl+M)" onClick={() => void insertEquation(editor)}>
+        <button type="button" className="tool" title="Insert equation (Ctrl+M), or press Alt+= to type one in the note" onClick={() => void insertEquation(editor)}>
           <Sigma size={17} /> Equation
         </button>
         {s.table ? (

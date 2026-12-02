@@ -456,6 +456,10 @@ mark[data-highlight='orange'] { background: var(--h-orange); }
 .graph-area { opacity: 0.18; }
 .graph-line { fill: none; stroke: currentColor; stroke-width: 1.75; }
 .graph-head { fill: currentColor; stroke: none; }
+/* Handles for dragging lines and vectors in the graph editor's preview. */
+.graph-drag-body { fill: none; stroke: transparent; stroke-width: 14; stroke-linecap: round; cursor: move; touch-action: none; }
+.graph-drag-end { fill: transparent; stroke: transparent; stroke-width: 2; cursor: crosshair; touch-action: none; }
+.graph-drag:hover .graph-drag-end { fill: var(--graph-background, var(--page)); stroke: var(--accent, var(--p-blue)); }
 .graph-marker, .graph-point { stroke: var(--graph-background, var(--page)); stroke-width: 2; paint-order: stroke; }
 .graph-point { fill: var(--p-ink); }
 /* The outline keeps labels readable on top of lines. */
