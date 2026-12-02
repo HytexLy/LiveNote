@@ -36,16 +36,10 @@ asarUnpack:
   - node_modules/onnxruntime-node/**
 win:
   target:
-    # The installer, which can update itself.
     - target: nsis
       arch: [x64]
-    # A ready-to-run copy: extract it and open LiveNote.exe.
-    - target: 7z
-      arch: [x64]
   icon: build/icon.ico
-  # The .7z's name. The installer sets its own below.
-  artifactName: LiveNote-${version}-Windows.${ext}
-# The installer and the .7z are both already compressed, so zipping them doesn't make them smaller.
+# The installer is already compressed, so zipping it doesn't make it smaller.
 compression: maximum
 nsis:
   oneClick: false
@@ -54,8 +48,11 @@ nsis:
   artifactName: LiveNote-Setup-${version}.${ext}
   # Uninstalling never deletes notes.
   deleteAppDataOnUninstall: false
+  # Compresses the whole app as one block, which keeps the installer under 100 MB.
+  # Updates then download the full installer instead of only the parts that changed.
+  differentialPackage: false
 # Where LiveNote gets its updates. Building never uploads anything.
 publish:
   provider: github
   owner: HytexLy
-  repo: noteappthing
+  repo: LiveNote
