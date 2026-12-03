@@ -1,9 +1,10 @@
 import { FileText, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { Settings, Subject } from '../shared/types'
+import type { ModelInfo, Settings, Subject } from '../shared/types'
+import { LIVENOTE_MODEL } from '../shared/types'
 import { api } from './api'
 import { discardSaves, flushSaves } from './autosave'
-import { attempt, changeSettings, messageOf, openDialog, refreshAi, refreshSubjects, refreshTree, remember, toast, useStore } from './store'
+import { attempt, changeSettings, downloadModel, messageOf, openDialog, refreshAi, refreshSubjects, refreshTree, remember, toast, useStore } from './store'
 import { confirmDialog, formatDate, IconButton, Modal, plural, useLoad } from './ui'
 
 const TABS = { appearance: 'Appearance', ai: 'AI', subjects: 'SACE subjects', transcription: 'Transcription', backups: 'Backups', updates: 'Updates' }
@@ -47,8 +48,23 @@ function Appearance({ settings }: { settings: Settings }) {
   )
 }
 
+export const modelLabel = (m: ModelInfo) => (m.id === LIVENOTE_MODEL ? 'LiveNote (made for SACE)' : m.label) + (m.online ? ' (online)' : '')
+
+/** Downloads LiveNote’s own model, showing how far it has got. */
+export function DownloadModel() {
+  const download = useStore((s) => s.modelDownload)
+  if (!download) return <button type="button" onClick={() => void downloadModel()}>Download LiveNote’s model (2.5 GB)</button>
+  return (
+    <div className="model-download" role="status">
+      <progress max={100} value={download.percent ?? undefined} />
+      <span>{download.percent === null ? 'Getting ready…' : `Downloading… ${download.percent}%`}</span>
+      <button type="button" onClick={() => void attempt(() => api.cancelDownload())}>Cancel</button>
+    </div>
+  )
+}
+
 function ModelSelect({ provider, settings, refresh }: { provider: 'ollama' | 'claude'; settings: Settings; refresh: number }) {
-  const { data: models, error, loading, reload } = useLoad(() => api.models(provider), [settings.ollamaUrl, refresh])
+  const { data: models, error, loading, reload } = useLoad(() => api.models(provider), [settings.ollamaUrl, settings.ollamaModel, refresh])
   const model = provider === 'claude' ? settings.claudeModel : settings.ollamaModel
   return (
     <>
@@ -61,13 +77,21 @@ function ModelSelect({ provider, settings, refresh }: { provider: 'ollama' | 'cl
           >
             {!model && <option value="">Choose a model</option>}
             {model && !models?.some((m) => m.id === model) && <option value={model}>{model}</option>}
-            {models?.map((m) => <option key={m.id} value={m.id}>{m.label}{m.online ? ' (online)' : ''}</option>)}
+            {models?.map((m) => <option key={m.id} value={m.id}>{modelLabel(m)}</option>)}
           </select>
         </label>
         <button type="button" disabled={loading} onClick={reload}>Refresh</button>
       </div>
+      {provider === 'ollama' && models && model !== LIVENOTE_MODEL && (
+        <div className="model-offer">
+          <p className="hint">LiveNote’s own model is trained to check notes against SACE outlines and to make graphs and equations. It runs on this PC.</p>
+          {models.some((m) => m.id === LIVENOTE_MODEL)
+            ? <button type="button" onClick={() => void change({ ollamaModel: LIVENOTE_MODEL })}>Use LiveNote’s model</button>
+            : <DownloadModel />}
+        </div>
+      )}
       {error && <p className="notice error" role="alert">{error}</p>}
-      {models?.length === 0 && <p className="notice">There are no models yet. Download one in Ollama, then choose Refresh.</p>}
+      {provider === 'ollama' && model === LIVENOTE_MODEL && models && !models.some((m) => m.id === LIVENOTE_MODEL) && <DownloadModel />}
     </>
   )
 }

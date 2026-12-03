@@ -49,6 +49,7 @@ export async function start(): Promise<void> {
       if (event.type === 'ai-delta') onDelta(event.requestId, event.text)
       else if (event.type === 'transcript-status') set({ transcript: event.status })
       else if (event.type === 'update-status') set({ update: event.status })
+      else if (event.type === 'model-download') set({ modelDownload: event.download })
       else if (event.type === 'backup-error') toast(event.message, { error: true })
       else if (event.type === 'closing') void finishUp()
     })

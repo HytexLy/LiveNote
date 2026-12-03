@@ -4,3 +4,7 @@ dist/
 *.log
 .vscode/
 tests/output/
+
+# Model training
+training/
+unsloth_compiled_cache/

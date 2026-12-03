@@ -4,12 +4,13 @@ import { CircleCheck, CircleHelp, CircleX, Send, Settings2, Square, Trash2 } fro
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { findNodes } from '../shared/noteText'
 import type { ClaimCheck, DocNode, Provider, ValidityResult } from '../shared/types'
+import { LIVENOTE_MODEL } from '../shared/types'
 import { api } from './api'
 import { ask, check, LABELS, stop, summariseReply } from './assistant'
 import { MarkdownView } from './DocView'
 import { findOnce, insertDoc, replaceProblem, replaceRange } from './editor/apply'
 import { graphProblem, markdownToDoc } from './markdown'
-import { openSettings } from './Settings'
+import { DownloadModel, modelLabel, openSettings } from './Settings'
 import { isLong } from './summary'
 import { attempt, changeSettings, get, recall, remember, toast, updateChat, useStore, type ChatEntry } from './store'
 import { IconButton, useLoad } from './ui'
@@ -35,7 +36,7 @@ export function ModelPicker() {
       >
         {!model && <option value="">Choose a model</option>}
         {model && !models?.some((m) => m.id === model) && <option value={model}>{model}</option>}
-        {models?.map((m) => <option key={m.id} value={m.id}>{m.label}{m.online ? ' (online)' : ''}</option>)}
+        {models?.map((m) => <option key={m.id} value={m.id}>{modelLabel(m)}</option>)}
       </select>
       <IconButton label="AI settings" onClick={() => openSettings('ai')}><Settings2 size={16} /></IconButton>
       <p className="hint">
@@ -45,6 +46,7 @@ export function ModelPicker() {
         {ai?.ready && !ai.vision && ' This model can’t see images.'}
       </p>
       {(ai?.message || error) && <p className="notice error" role="alert">{ai?.message || error}</p>}
+      {ai?.missing && ai.model === LIVENOTE_MODEL && <DownloadModel />}
     </div>
   )
 }

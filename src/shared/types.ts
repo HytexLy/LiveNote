@@ -81,8 +81,16 @@ export interface AiStatus {
   online: boolean
   vision: boolean
   ready: boolean
+  /** The chosen Ollama model isn’t downloaded. */
+  missing?: boolean
   message?: string
 }
+
+/** LiveNote’s own Ollama model, fine-tuned for SACE notes, graphs and equations. */
+export const LIVENOTE_MODEL = 'hytexly/note-1.0:latest'
+
+/** How far a model download has got, or null for percent while Ollama is getting ready. */
+export interface ModelDownload { percent: number | null }
 
 export interface ChatTurn { role: 'user' | 'assistant'; content: string }
 
@@ -270,4 +278,5 @@ export type MainEvent =
   | { type: 'transcript-status'; status: TranscriptStatus }
   | { type: 'backup-error'; message: string }
   | { type: 'update-status'; status: UpdateStatus }
+  | { type: 'model-download'; download: ModelDownload | null }
   | { type: 'closing' }

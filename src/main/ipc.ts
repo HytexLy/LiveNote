@@ -6,6 +6,7 @@ import type { Rating } from '../shared/schedule'
 import type {
   Attempt, ChatRequest, DocNode, GenerateRequest, MainEvent, MarkRequest, NodeKind, Provider, Settings
 } from '../shared/types'
+import { LIVENOTE_MODEL } from '../shared/types'
 import { Ai } from './ai'
 import { dailyBackup, listBackups, manualBackup, restoreBackup } from './backup'
 import { Store } from './db'
@@ -49,7 +50,7 @@ export function createServices(ctx: Context) {
     theme: 'system',
     provider: 'ollama',
     ollamaUrl: 'http://127.0.0.1:11434',
-    ollamaModel: '',
+    ollamaModel: LIVENOTE_MODEL,
     ollamaContext: 16384,
     claudeModel: 'claude-opus-5-5',
     claudeFallback: true,
@@ -216,6 +217,17 @@ export function createServices(ctx: Context) {
     aiStatus: () => ai.status(),
     models: (provider: Provider) => ai.models(provider),
     cancelAi: (requestId: string) => ai.cancel(requestId),
+    /** Downloads LiveNote’s own model and switches to it. */
+    downloadModel: async (): Promise<Settings> => {
+      try {
+        await ai.downloadModel(LIVENOTE_MODEL, (download) => ctx.emit({ type: 'model-download', download }))
+      } finally {
+        ctx.emit({ type: 'model-download', download: null })
+      }
+      store.setSettings({ ollamaModel: LIVENOTE_MODEL })
+      return settings()
+    },
+    cancelDownload: () => ai.cancelDownload(),
     chat: (request: ChatRequest) => tasks.chat(request),
     summariseReply: (requestId: string, text: string) => tasks.summariseReply(requestId, text),
     checkValidity: (requestId: string, noteId: string, selection: string) => tasks.checkValidity(requestId, noteId, selection),

@@ -1,7 +1,7 @@
 {
   "name": "livenote",
   "productName": "LiveNote",
-  "version": "1.1.0",
+  "version": "1.1.2",
   "description": "Local-first study notes with SACE-aware AI tools and live transcription",
   "author": "LiveNote",
   "private": true,
@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:app": "npm run build && node tests/app.e2e.mjs",
-    "dist": "npm run typecheck && npm run build && electron-builder --win --publish never"
+    "dist": "npm run typecheck && npm run build && electron-builder --win --publish never",
+    "release": "npm run typecheck && npm run build && electron-builder --win --publish always"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",

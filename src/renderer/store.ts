@@ -1,7 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import type { ReactNode } from 'react'
 import { create } from 'zustand'
-import type { AiStatus, NodeKind, Settings, Subject, TranscriptStatus, TreeNode, ValidityResult, UpdateStatus } from '../shared/types'
+import type { AiStatus, ModelDownload, NodeKind, Settings, Subject, TranscriptStatus, TreeNode, ValidityResult, UpdateStatus } from '../shared/types'
 import { api } from './api'
 import { flushSaves } from './autosave'
 import type { Target } from './editor/apply'
@@ -41,6 +41,7 @@ interface State {
   practiceNotebook: string | null
   save: { state: 'saved' | 'saving' | 'error'; message?: string }
   ai: AiStatus | null
+  modelDownload: ModelDownload | null
   transcript: TranscriptStatus
   recording: { noteId: string; sessionId: string; startedAt: number } | null
   toasts: Toast[]
@@ -67,6 +68,7 @@ export const useStore = create<State>(() => ({
   practiceNotebook: null,
   save: { state: 'saved' },
   ai: null,
+  modelDownload: null,
   transcript: { state: 'idle', pendingSeconds: 0 },
   recording: null,
   toasts: [],
@@ -205,6 +207,16 @@ export function setTitle(id: string, title: string): void {
 }
 
 export const UNTITLED: Record<NodeKind, string> = { notebook: 'New notebook', topic: 'New topic', note: 'Untitled note' }
+
+/** Downloads LiveNote’s own model, then uses it. */
+export async function downloadModel(): Promise<void> {
+  set({ modelDownload: { percent: null } })
+  const settings = await attempt(() => api.downloadModel())
+  if (!settings) return
+  set({ settings })
+  toast('LiveNote’s model is ready to use.')
+  await attempt(refreshAi)
+}
 
 export async function changeSettings(change: Partial<Settings>): Promise<void> {
   set({ settings: await api.setSettings(change) })

@@ -57,3 +57,7 @@ Updates only work if this repository is public, because LiveNote has no login. T
 3. On GitHub, create a release with a tag that matches the version, such as `v1.1.1`.
 4. Upload `LiveNote-Setup-<version>.exe` and `latest.yml` from `dist/`. Both must come from the same build.
 5. Publish it as a normal release, not a draft or pre-release.
+
+LiveNote updates from the newest release that has a `latest.yml` file, so releases without one are skipped. An update is only offered when that file's version is higher than the installed version.
+
+Instead of steps 2–4, you can run `npm run release` with a `GH_TOKEN` environment variable set to a GitHub token that can write to this repository. It builds the app and uploads both files to a draft release tagged `v<version>`, which you then publish.

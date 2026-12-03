@@ -1,7 +1,8 @@
 import http from 'node:http'
 import https from 'node:https'
 import Anthropic from '@anthropic-ai/sdk'
-import type { AiStatus, ChatTurn, ModelInfo, Provider, Settings } from '../shared/types'
+import type { AiStatus, ChatTurn, ModelDownload, ModelInfo, Provider, Settings } from '../shared/types'
+import { LIVENOTE_MODEL } from '../shared/types'
 
 export type Schema = Record<string, any>
 
@@ -34,6 +35,15 @@ const isLocalHost = (url: string) => {
 }
 const isCloudModel = (model: { name: string; remote_host?: string }) => !!model.remote_host || /[:-]cloud$/.test(model.name)
 
+/**
+ * What Ollama's `format` should be. Ollama makes models write the schema's keys in its own order, which
+ * stops LiveNote's model drawing graphs (it learned the keys in another order), so it only gets plain JSON.
+ * Replies are still checked against the schema afterwards.
+ */
+export function ollamaFormat(model: string, schema: Schema): Schema | 'json' {
+  return /(^|\/)(livenote|note-1\.0)(:|$)/.test(model) ? 'json' : schema
+}
+
 /** Basic check of a reply against the part of JSON Schema used in tasks.ts. */
 export function matchesSchema(schema: Schema, value: unknown): boolean {
   if (schema.anyOf) return schema.anyOf.some((option: Schema) => matchesSchema(option, value))
@@ -62,6 +72,7 @@ export function matchesSchema(schema: Schema, value: unknown): boolean {
 export class Ai {
   private running = new Map<string, AbortController>()
   private claudeModels = new Map<string, Anthropic.ModelInfo>()
+  private pulling: AbortController | null = null
 
   constructor(private settings: () => Settings, private apiKey: () => Promise<string | null>) {}
 
@@ -134,7 +145,9 @@ export class Ai {
       }
     } catch (error) {
       const online = base.online || (s.provider === 'ollama' && isCloudModel({ name: model }))
-      return { ...base, online, message: (error as Error).message }
+      const missing = s.provider === 'ollama' && /doesn’t have this model/.test((error as Error).message)
+      if (missing && model === LIVENOTE_MODEL) return { ...base, online, missing, message: 'LiveNote’s model isn’t downloaded yet.' }
+      return { ...base, online, missing, message: (error as Error).message }
     }
   }
 
@@ -239,6 +252,46 @@ export class Ai {
     }
   }
 
+  /** Downloads an Ollama model, reporting how far it has got. */
+  async downloadModel(model: string, onProgress: (download: ModelDownload) => void): Promise<void> {
+    if (this.pulling) throw new Error('A model is already downloading.')
+    const pulling = (this.pulling = new AbortController())
+    try {
+      const response = await this.ollama('POST', '/api/pull', { model, stream: true }, pulling.signal)
+      // Each file reports its own size, so add them up.
+      const files = new Map<string, { total: number; completed: number }>()
+      let finished = false
+      let waiting = ''
+      const read = (line: string) => {
+        if (!line.trim()) return
+        const part = JSON.parse(line)
+        if (part.error) throw new Error(`Ollama couldn’t download the model: ${part.error}`)
+        if (part.status === 'success') finished = true
+        if (part.digest && part.total) files.set(part.digest, { total: part.total, completed: part.completed ?? 0 })
+        const sizes = [...files.values()]
+        const total = sizes.reduce((sum, f) => sum + f.total, 0)
+        onProgress({ percent: total ? Math.floor((100 * sizes.reduce((sum, f) => sum + f.completed, 0)) / total) : null })
+      }
+      response.setEncoding('utf8')
+      for await (const piece of response) {
+        const lines = (waiting + piece).split('\n')
+        waiting = lines.pop()!
+        lines.forEach(read)
+      }
+      read(waiting)
+      if (!finished) throw new Error('The download stopped before it finished. Try again.')
+    } catch (error) {
+      if (pulling.signal.aborted) throw new Error('The download was cancelled.')
+      throw error
+    } finally {
+      this.pulling = null
+    }
+  }
+
+  cancelDownload(): void {
+    this.pulling?.abort()
+  }
+
   private async askOllama(request: AiRequest, signal: AbortSignal): Promise<AiReply> {
     const { ollamaModel: model, ollamaContext } = this.settings()
     if (!model) throw new Error('Choose an Ollama model in Settings first.')
@@ -254,7 +307,7 @@ export class Ai {
       // Give an error instead of silently dropping part of the prompt.
       truncate: false,
       shift: false,
-      ...(request.schema ? { format: request.schema } : {}),
+      ...(request.schema ? { format: ollamaFormat(model, request.schema) } : {}),
       // Thinking would use up the limited context.
       ...(canThink ? { think: false } : {}),
       options: {
