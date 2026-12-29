@@ -7,8 +7,7 @@ import { formatDate, useLoad } from './ui'
 function useForm() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const submit = (task: () => Promise<void>) => async (event: FormEvent) => {
-    event.preventDefault()
+  const run = async (task: () => Promise<void>) => {
     if (busy) return
     setBusy(true)
     setError(null)
@@ -19,66 +18,139 @@ function useForm() {
     }
     setBusy(false)
   }
-  return { busy, error, setError, submit }
+  const submit = (task: () => Promise<void>) => (event: FormEvent) => {
+    event.preventDefault()
+    void run(task)
+  }
+  return { busy, error, setError, run, submit }
 }
 
-function Password({ label, value, onChange, isNew = false, hint }: {
+function Password({ label, value, onChange, isNew = false }: {
   label: string
   value: string
   onChange: (value: string) => void
   isNew?: boolean
-  hint?: string
 }) {
   const id = useId()
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
       <input
-        id={id} aria-describedby={hint && `${id}-hint`} type="password" required autoComplete={isNew ? 'new-password' : 'current-password'}
-        value={value} onChange={(e) => onChange(e.target.value)}
+        id={id} aria-describedby={isNew ? `${id}-hint` : undefined} type="password" required
+        autoComplete={isNew ? 'new-password' : 'current-password'} value={value} onChange={(e) => onChange(e.target.value)}
       />
-      {hint && <small id={`${id}-hint`} className="hint">{hint}</small>}
+      {isNew && <small id={`${id}-hint`} className="hint">At least 8 characters.</small>}
     </div>
   )
 }
 
 const Problem = ({ error }: { error: string | null }) => (error ? <p className="notice error" role="alert">{error}</p> : null)
 
+/** Creating an account, signing in, confirming an email, asking for a reset code, and using it. */
+type Step = 'create' | 'signIn' | 'confirm' | 'forgot' | 'reset'
+
+const STEPS: Record<Step, { title: string; button: string }> = {
+  create: { title: 'Create an account', button: 'Create account' },
+  signIn: { title: 'Sign in', button: 'Sign in' },
+  confirm: { title: 'Confirm your email', button: 'Confirm' },
+  forgot: { title: 'Reset your password', button: 'Send code' },
+  reset: { title: 'Choose a new password', button: 'Save password' }
+}
+
 function SignedOut({ done }: { done: () => void }) {
-  const [creating, setCreating] = useState(true)
+  const [step, setStep] = useState<Step>('create')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [again, setAgain] = useState('')
-  const { busy, error, setError, submit } = useForm()
+  const [code, setCode] = useState('')
+  const { busy, error, setError, run, submit } = useForm()
+  const usesCode = step === 'confirm' || step === 'reset'
+  const usesPassword = step === 'create' || step === 'signIn' || step === 'reset'
+
+  const go = (next: Step) => {
+    setStep(next)
+    setCode('')
+    setError(null)
+    if (next === 'forgot') setPassword('')
+  }
+  const finish = (message: string) => {
+    toast(message)
+    done()
+  }
 
   const save = submit(async () => {
-    if (creating && password !== again) throw new Error('The two passwords don’t match.')
-    await (creating ? api.signUp(email, password) : api.signIn(email, password))
-    toast(creating ? 'Account created.' : 'You’re signed in.')
-    done()
+    if (step === 'create') {
+      if (await api.signUp(email, password)) finish('Account created.')
+      else go('confirm')
+    } else if (step === 'signIn') {
+      if (await api.signIn(email, password)) finish('You’re signed in.')
+      else {
+        go('confirm')
+        await api.resendCode(email)
+      }
+    } else if (step === 'confirm') {
+      await api.confirmEmail(email, code)
+      finish('Account created.')
+    } else if (step === 'forgot') {
+      await api.sendReset(email)
+      go('reset')
+    } else {
+      await api.resetPassword(email, code, password)
+      finish('Password changed. You’re signed in.')
+    }
   })
 
   return (
-    <form className="stack" noValidate onSubmit={(e) => void save(e)}>
-      <h3>{creating ? 'Create an account' : 'Sign in'}</h3>
-      <label className="field">
-        Email
-        <input type="email" required autoComplete="email" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} />
-      </label>
-      <Password
-        label="Password" value={password} onChange={setPassword} isNew={creating}
-        hint={creating ? 'At least 8 characters. It can’t be reset yet, so choose one you’ll remember.' : undefined}
-      />
-      {creating && <Password label="Password again" value={again} onChange={setAgain} isNew />}
+    <form className="stack" noValidate onSubmit={save}>
+      <h3>{STEPS[step].title}</h3>
+      {step === 'confirm' && (
+        <p>
+          Enter the code we emailed to <strong>{email.trim()}</strong>. If it doesn’t arrive, check your junk mail. You may also already have an account.
+        </p>
+      )}
+      {step === 'reset' && <p>If <strong>{email.trim()}</strong> has an account, we’ve emailed it a code. If it doesn’t arrive, check your junk mail.</p>}
+      {!usesCode && (
+        <label className="field">
+          Email
+          <input type="email" required autoComplete="email" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} />
+        </label>
+      )}
+      {usesCode && (
+        <label className="field">
+          Code
+          <input inputMode="numeric" autoComplete="one-time-code" required value={code} onChange={(e) => setCode(e.target.value)} />
+        </label>
+      )}
+      {usesPassword && (
+        <Password label={step === 'reset' ? 'New password' : 'Password'} value={password} onChange={setPassword} isNew={step !== 'signIn'} />
+      )}
       <Problem error={error} />
       <div className="button-row">
-        <button className="primary" disabled={busy || !email.trim() || !password || (creating && !again)}>
-          {creating ? 'Create account' : 'Sign in'}
+        <button className="primary" disabled={busy || !email.trim() || (usesPassword && !password) || (usesCode && !code.trim())}>
+          {STEPS[step].button}
         </button>
-        <button type="button" disabled={busy} onClick={() => { setCreating(!creating); setAgain(''); setError(null) }}>
-          {creating ? 'I already have an account' : 'Create an account instead'}
-        </button>
+        {step === 'create' && <button type="button" disabled={busy} onClick={() => go('signIn')}>I already have an account</button>}
+        {step === 'signIn' && (
+          <>
+            <button type="button" disabled={busy} onClick={() => go('forgot')}>Forgot password</button>
+            <button type="button" disabled={busy} onClick={() => go('create')}>Create an account instead</button>
+          </>
+        )}
+        {usesCode && (
+          <button
+            type="button" disabled={busy}
+            onClick={() => void run(async () => {
+              await (step === 'confirm' ? api.resendCode(email) : api.sendReset(email))
+              toast('New code sent.')
+            })}
+          >
+            Send a new code
+          </button>
+        )}
+        {(usesCode || step === 'forgot') && <button type="button" disabled={busy} onClick={() => go('signIn')}>Back to sign in</button>}
       </div>
+      {step === 'create' && (
+        <p className="hint">Your email and a scrambled copy of your password are stored online with Supabase, in Sydney. Your notes aren’t sent.</p>
+      )}
     </form>
   )
 }
@@ -94,10 +166,10 @@ function ChangePassword() {
     toast('Password changed.')
   })
   return (
-    <form className="stack" onSubmit={(e) => void save(e)}>
+    <form className="stack" onSubmit={save}>
       <h3>Change password</h3>
       <Password label="Current password" value={current} onChange={setCurrent} />
-      <Password label="New password" value={next} onChange={setNext} isNew hint="At least 8 characters." />
+      <Password label="New password" value={next} onChange={setNext} isNew />
       <Problem error={error} />
       <button className="fit" disabled={busy || !current || !next}>Change password</button>
     </form>
@@ -113,9 +185,9 @@ function DeleteAccount({ done }: { done: () => void }) {
     done()
   })
   return (
-    <form className="stack" onSubmit={(e) => void remove(e)}>
+    <form className="stack" onSubmit={remove}>
       <h3>Delete account</h3>
-      <p className="hint">This deletes your email and password from this PC. Your notes are kept.</p>
+      <p className="hint">This permanently deletes your email and password from LiveNote’s account server. Your notes are kept.</p>
       <Password label="Your password" value={password} onChange={setPassword} />
       <Problem error={error} />
       <button className="fit danger-text" disabled={busy || !password}>Delete account</button>
@@ -131,11 +203,11 @@ export function AccountSettings() {
   return (
     <>
       <p className="notice">
-        Accounts are optional, and only work on this PC for now. They don’t sync your notes or lock them, so anyone using this PC can still open them.
+        You don’t need an account to use LiveNote. Notes stay on this PC: an account doesn’t sync them yet, or stop other people using this PC from opening them.
       </p>
       {account.data ? (
         <>
-          <form className="stack" onSubmit={(e) => void signOut.submit(async () => { await api.signOut(); account.reload() })(e)}>
+          <form className="stack" onSubmit={signOut.submit(async () => { await api.signOut(); account.reload() })}>
             <p>Signed in as <strong>{account.data.email}</strong><br /><small>Created {formatDate(account.data.createdAt)}</small></p>
             <Problem error={signOut.error} />
             <button className="fit" disabled={signOut.busy}>Sign out</button>

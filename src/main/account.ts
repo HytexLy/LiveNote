@@ -1,31 +1,55 @@
-import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { readFile, rename, writeFile } from 'node:fs/promises'
 import type { Account } from '../shared/types'
 
 /**
- * Everything LiveNote needs from an account service. To move accounts online, write another class with these
- * methods and use it in ipc.ts instead of LocalAccounts. Nothing else has to change, apart from the wording in Account.tsx.
- * Errors are shown to the user, so their messages should make sense to them.
+ * The Supabase project that holds LiveNote's accounts. The key is meant to be public: it only allows what anyone can do,
+ * such as signing up. Never put a secret or service key here.
  */
-export interface AccountService {
-  /** The signed-in account, or null. */
-  current(): Promise<Account | null>
-  signUp(email: string, password: string): Promise<Account>
-  signIn(email: string, password: string): Promise<Account>
-  signOut(): Promise<void>
-  changePassword(current: string, next: string): Promise<void>
-  /** Deletes the signed-in account. Notes aren't part of it, so they're kept. */
-  deleteAccount(password: string): Promise<void>
+export const ACCOUNT_SERVER = {
+  url: 'https://weowueaxmdtoeevtheer.supabase.co',
+  key: 'sb_publishable_-avBVvX1EmA9LAmpQZbEaQ_4v7Jj0vP'
 }
 
 const MIN_PASSWORD = 8
-const MAX_PASSWORD = 200
-const HASH_BYTES = 32
-const COST = { N: 2 ** 17, r: 8, p: 1 }
+/** Supabase refuses passwords of more than 72 bytes. */
+const MAX_PASSWORD = 72
+const TIMEOUT = 20_000
 
-interface SavedAccount { email: string; createdAt: number; salt: string; hash: string }
-interface AccountFile { signedIn: string | null; accounts: SavedAccount[] }
+/** Where the signed-in session is kept. It has to be encrypted, because it can be used to sign in. */
+export interface Vault {
+  read(): Promise<string | null>
+  /** Saves the text, or deletes it if it's null. */
+  write(text: string | null): Promise<void>
+}
+
+interface Session extends Account { accessToken: string; refreshToken: string; expiresAt: number }
+
+interface TokenReply {
+  access_token: string
+  refresh_token: string
+  expires_in: number
+  user: { email: string; created_at: string }
+}
+
+class ServerError extends Error {
+  constructor(public code: string, message: string) {
+    super(message)
+  }
+}
+
+const MESSAGES: Record<string, string> = {
+  invalid_credentials: 'That email and password don’t match an account.',
+  user_already_exists: 'There’s already an account with this email. Sign in instead.',
+  email_exists: 'There’s already an account with this email. Sign in instead.',
+  email_address_invalid: 'That email address can’t be used. Check it for mistakes.',
+  email_address_not_authorized: 'LiveNote can’t send emails to that address yet.',
+  weak_password: 'That password is too easy to guess. Try a longer one.',
+  same_password: 'Choose a password that’s different from your current one.',
+  otp_expired: 'That code is wrong or has expired. Check it, or send a new one.',
+  over_email_send_rate_limit: 'Too many emails have been sent. Wait a while, then try again.',
+  over_request_rate_limit: 'Too many tries. Wait a few minutes, then try again.',
+  signup_disabled: 'New accounts are turned off at the moment.',
+  user_banned: 'This account has been turned off.'
+}
 
 export function cleanEmail(email: string): string {
   const clean = email.trim().toLowerCase()
@@ -35,122 +59,172 @@ export function cleanEmail(email: string): string {
 
 export function checkPassword(password: string): void {
   if (password.length < MIN_PASSWORD) throw new Error(`Use a password with at least ${MIN_PASSWORD} characters.`)
-  if (password.length > MAX_PASSWORD) throw new Error(`Passwords can have up to ${MAX_PASSWORD} characters.`)
+  if (Buffer.byteLength(password) > MAX_PASSWORD) throw new Error(`Use a password with up to ${MAX_PASSWORD} characters.`)
 }
 
-const hashPassword = (password: string, salt: Buffer) =>
-  new Promise<Buffer>((resolve, reject) =>
-    scrypt(password.normalize('NFKC'), salt, HASH_BYTES, { ...COST, maxmem: 256 * COST.N * COST.r }, (error, hash) =>
-      error ? reject(error) : resolve(hash)
-    )
-  )
-
-async function secure(password: string): Promise<{ salt: string; hash: string }> {
-  const salt = randomBytes(16)
-  return { salt: salt.toString('base64'), hash: (await hashPassword(password, salt)).toString('base64') }
+function cleanCode(code: string): string {
+  const clean = code.replace(/\s/g, '')
+  if (!/^\d{6,10}$/.test(clean)) throw new Error('Enter the code from the email. It only has numbers.')
+  return clean
 }
 
-async function matches(password: string, saved: SavedAccount): Promise<boolean> {
-  if (password.length > MAX_PASSWORD) return false
-  const expected = Buffer.from(saved.hash, 'base64')
-  const actual = await hashPassword(password, Buffer.from(saved.salt, 'base64'))
-  return expected.length === actual.length && timingSafeEqual(expected, actual)
-}
+const show = ({ email, createdAt }: Session): Account => ({ email, createdAt })
 
-const show = ({ email, createdAt }: SavedAccount): Account => ({ email, createdAt })
+/** Signs people up and in with Supabase Auth. Being signed in is remembered on this PC, so it works offline. */
+export class Accounts {
+  /** A reset code only works once, so this lets someone choose another password if their first is refused. */
+  private reset: { email: string; code: string; session: Session } | null = null
 
-/** Keeps accounts in a file on this PC. Only a salted hash of each password is saved. */
-export class LocalAccounts implements AccountService {
-  private queue: Promise<unknown> = Promise.resolve()
+  constructor(private vault: Vault, private server = ACCOUNT_SERVER, private request: typeof fetch = fetch) {}
 
-  constructor(private path: string) {}
-
-  current(): Promise<Account | null> {
-    return this.inTurn(async () => {
-      const file = await this.read()
-      const saved = this.signedIn(file)
-      return saved ? show(saved) : null
-    })
+  async current(): Promise<Account | null> {
+    const session = await this.load()
+    return session && show(session)
   }
 
-  signUp(email: string, password: string): Promise<Account> {
-    return this.inTurn(async () => {
-      const clean = cleanEmail(email)
-      checkPassword(password)
-      const file = await this.read()
-      if (file.accounts.some((a) => a.email === clean)) throw new Error('There’s already an account with this email. Sign in instead.')
-      const saved = { email: clean, createdAt: Date.now(), ...(await secure(password)) }
-      await this.write({ signedIn: clean, accounts: [...file.accounts, saved] })
-      return show(saved)
-    })
+  /** Returns null if the email has to be confirmed with a code first. */
+  async signUp(email: string, password: string): Promise<Account | null> {
+    checkPassword(password)
+    const reply = await this.post<Partial<TokenReply>>('/auth/v1/signup', { email: cleanEmail(email), password })
+    return reply.access_token ? this.save(reply as TokenReply) : null
   }
 
-  signIn(email: string, password: string): Promise<Account> {
-    return this.inTurn(async () => {
-      const clean = cleanEmail(email)
-      const file = await this.read()
-      const saved = file.accounts.find((a) => a.email === clean)
-      if (!saved || !(await matches(password, saved))) throw new Error('That email and password don’t match an account on this PC.')
-      await this.write({ ...file, signedIn: clean })
-      return show(saved)
-    })
+  async confirmEmail(email: string, code: string): Promise<Account> {
+    return this.save(await this.post<TokenReply>('/auth/v1/verify', { type: 'email', email: cleanEmail(email), token: cleanCode(code) }))
   }
 
-  signOut(): Promise<void> {
-    return this.inTurn(async () => this.write({ ...(await this.read()), signedIn: null }))
+  async resendCode(email: string): Promise<void> {
+    await this.post('/auth/v1/resend', { type: 'signup', email: cleanEmail(email) })
   }
 
-  changePassword(current: string, next: string): Promise<void> {
-    return this.inTurn(async () => {
-      const file = await this.read()
-      const saved = await this.confirm(file, current)
-      checkPassword(next)
-      const changed = { ...saved, ...(await secure(next)) }
-      await this.write({ ...file, accounts: file.accounts.map((a) => (a === saved ? changed : a)) })
-    })
-  }
-
-  deleteAccount(password: string): Promise<void> {
-    return this.inTurn(async () => {
-      const file = await this.read()
-      const saved = await this.confirm(file, password)
-      await this.write({ signedIn: null, accounts: file.accounts.filter((a) => a !== saved) })
-    })
-  }
-
-  private signedIn(file: AccountFile): SavedAccount | undefined {
-    return file.accounts.find((a) => a.email === file.signedIn)
-  }
-
-  private async confirm(file: AccountFile, password: string): Promise<SavedAccount> {
-    const saved = this.signedIn(file)
-    if (!saved) throw new Error('Sign in first.')
-    if (!(await matches(password, saved))) throw new Error('That password isn’t right.')
-    return saved
-  }
-
-  /** Runs one change at a time, so two can't overwrite each other. */
-  private inTurn<T>(task: () => Promise<T>): Promise<T> {
-    const result = this.queue.then(task)
-    this.queue = result.catch(() => {})
-    return result
-  }
-
-  private async read(): Promise<AccountFile> {
-    if (!existsSync(this.path)) return { signedIn: null, accounts: [] }
+  /** Returns null if the email has to be confirmed with a code first. */
+  async signIn(email: string, password: string): Promise<Account | null> {
     try {
-      const file = JSON.parse(await readFile(this.path, 'utf8')) as AccountFile
-      if (!Array.isArray(file.accounts)) throw new Error('The account list is missing.')
-      return file
+      return await this.save(await this.withPassword(cleanEmail(email), password))
     } catch (error) {
-      console.error('Accounts couldn’t be read:', error)
-      throw new Error('Your account details couldn’t be read. Your notes aren’t affected.')
+      if (error instanceof ServerError && error.code === 'email_not_confirmed') return null
+      throw error
     }
   }
 
-  private async write(file: AccountFile): Promise<void> {
-    const temporary = `${this.path}.tmp`
-    await writeFile(temporary, JSON.stringify(file), { mode: 0o600 })
-    await rename(temporary, this.path)
+  /** Works offline. The server is also told if it can be reached. */
+  async signOut(): Promise<void> {
+    const session = await this.load().catch(() => null)
+    await this.vault.write(null)
+    if (session) void this.revoke(session).catch(() => {})
+  }
+
+  /** Emails a code. The server doesn't say whether the account exists, so neither does LiveNote. */
+  async sendReset(email: string): Promise<void> {
+    await this.post('/auth/v1/recover', { email: cleanEmail(email) })
+  }
+
+  async resetPassword(email: string, code: string, password: string): Promise<Account> {
+    const clean = { email: cleanEmail(email), code: cleanCode(code) }
+    checkPassword(password)
+    if (this.reset?.email !== clean.email || this.reset.code !== clean.code) {
+      const reply = await this.post<TokenReply>('/auth/v1/verify', { type: 'recovery', email: clean.email, token: clean.code })
+      this.reset = { ...clean, session: this.toSession(reply) }
+    }
+    const { session } = this.reset
+    try {
+      await this.setPassword(session, password)
+    } catch (error) {
+      // They remembered their password after all.
+      if (!(error instanceof ServerError && error.code === 'same_password')) throw error
+    }
+    this.reset = null
+    await this.vault.write(JSON.stringify(session))
+    return show(session)
+  }
+
+  async changePassword(current: string, next: string): Promise<void> {
+    checkPassword(next)
+    const session = await this.confirm(current)
+    await this.setPassword(session, next)
+    await this.vault.write(JSON.stringify(session))
+  }
+
+  /** Notes aren't part of the account, so they're kept. */
+  async deleteAccount(password: string): Promise<void> {
+    const session = await this.confirm(password)
+    await this.post('/rest/v1/rpc/delete_account', {}, session.accessToken)
+    await this.vault.write(null)
+  }
+
+  private withPassword(email: string, password: string): Promise<TokenReply> {
+    return this.post<TokenReply>('/auth/v1/token?grant_type=password', { email, password })
+  }
+
+  /** Checks the signed-in person's password, and returns a new session. */
+  private async confirm(password: string): Promise<Session> {
+    const session = await this.load()
+    if (!session) throw new Error('Sign in first.')
+    try {
+      return this.toSession(await this.withPassword(session.email, password))
+    } catch (error) {
+      if (error instanceof ServerError && error.code === 'invalid_credentials') throw new Error('That password isn’t right.')
+      throw error
+    }
+  }
+
+  private async setPassword(session: Session, password: string): Promise<void> {
+    await this.post('/auth/v1/user', { password }, session.accessToken, 'PUT')
+  }
+
+  private async revoke(session: Session): Promise<void> {
+    const { accessToken } = session.expiresAt > Date.now() + 60_000
+      ? session
+      : this.toSession(await this.post<TokenReply>('/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refreshToken }))
+    await this.post('/auth/v1/logout?scope=local', {}, accessToken)
+  }
+
+  private toSession(reply: TokenReply): Session {
+    return {
+      email: reply.user.email,
+      createdAt: Date.parse(reply.user.created_at),
+      accessToken: reply.access_token,
+      refreshToken: reply.refresh_token,
+      expiresAt: Date.now() + reply.expires_in * 1000
+    }
+  }
+
+  private async save(reply: TokenReply): Promise<Account> {
+    const session = this.toSession(reply)
+    await this.vault.write(JSON.stringify(session))
+    return show(session)
+  }
+
+  private async load(): Promise<Session | null> {
+    const text = await this.vault.read()
+    return text ? (JSON.parse(text) as Session) : null
+  }
+
+  private async post<T>(path: string, body: object, token?: string, method = 'POST'): Promise<T> {
+    let status: number
+    let text: string
+    try {
+      const response = await this.request(this.server.url + path, {
+        method,
+        headers: { apikey: this.server.key, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(TIMEOUT)
+      })
+      status = response.status
+      text = await response.text()
+    } catch (error) {
+      console.error('The account server couldn’t be reached:', error)
+      throw new Error('LiveNote couldn’t reach the account server. Check your internet connection. Your notes still work offline.')
+    }
+    let reply: any = null
+    try {
+      reply = text ? JSON.parse(text) : null
+    } catch {
+      // Handled below, because only the server's own replies are JSON.
+    }
+    if (status >= 200 && status < 300 && (reply || !text)) return reply as T
+    const code = String(reply?.error_code ?? reply?.code ?? status)
+    console.error('The account server refused a request:', status, code)
+    throw new ServerError(code, MESSAGES[code] ?? (status === 429 ? MESSAGES.over_request_rate_limit : 'The account server had a problem. Try again later.'))
   }
 }

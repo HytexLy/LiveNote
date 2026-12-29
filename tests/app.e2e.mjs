@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { _electron } from 'playwright-core'
+import { CODE, startAccountServer } from './accountServer.mjs'
 
 const { LIVENOTE_EXE, LIVENOTE_SHOTS, LIVENOTE_SPEECH, LIVENOTE_MODELS, LIVENOTE_ONLINE } = process.env
 const temp = mkdtempSync(join(tmpdir(), 'livenote-test-'))
@@ -127,6 +128,8 @@ const server = http.createServer(async (request, response) => {
 })
 await new Promise((done) => server.listen(0, '127.0.0.1', done))
 
+const accountServer = await startAccountServer()
+
 // Helpers
 
 let app
@@ -144,7 +147,7 @@ async function open() {
     ],
     // Playwright would otherwise always use the light theme.
     colorScheme: null,
-    env: { ...process.env, LIVENOTE_DATA_DIR: dataDir }
+    env: { ...process.env, LIVENOTE_DATA_DIR: dataDir, LIVENOTE_ACCOUNTS_URL: accountServer.url }
   })
   app.process().stderr.on('data', (data) => {
     if (LIVENOTE_SHOTS) process.stderr.write(data)
@@ -879,34 +882,41 @@ const steps = async () => {
     assert.equal(await call('hasClaudeKey'), false)
   })
 
-  await step('creates an account, signs out and signs back in', async () => {
+  await step('creates an account, resets its password and deletes it', async () => {
     const field = (name) => modal().getByLabel(name, { exact: true })
+    const signedIn = () => modal().getByText('Signed in as sam@example.com').waitFor()
     await button('Settings').click()
     await button('Account', modal()).click()
     await field('Email').fill('sam@example.com')
     await field('Password').fill('correct horse')
-    await field('Password again').fill('correct house')
-    await button('Create account', modal()).click()
-    await modal().getByRole('alert').getByText('don’t match').waitFor()
     await shot('21-account-create')
-    await field('Password again').fill('correct horse')
     await button('Create account', modal()).click()
-    await modal().getByText('Signed in as sam@example.com').waitFor()
+    await field('Code').fill('000000')
+    await button('Confirm', modal()).click()
+    await modal().getByRole('alert').getByText('wrong or has expired').waitFor()
+    await field('Code').fill(CODE)
+    await button('Confirm', modal()).click()
+    await signedIn()
     await shot('21-account')
-    assert.ok(!readFileSync(join(dataDir, 'accounts.json')).includes('correct horse'))
+    assert.ok(!readFileSync(join(dataDir, 'account.bin')).includes('sam@example.com'))
     await button('Sign out', modal()).click()
     await button('I already have an account', modal()).click()
     await field('Email').fill('sam@example.com')
     await field('Password').fill('wrong horse')
     await button('Sign in', modal()).click()
     await modal().getByRole('alert').getByText('don’t match').waitFor()
-    await field('Password').fill('correct horse')
-    await button('Sign in', modal()).click()
-    await modal().getByText('Signed in as sam@example.com').waitFor()
-    await field('Your password').fill('correct horse')
+    await button('Forgot password', modal()).click()
+    await button('Send code', modal()).click()
+    await field('Code').fill(CODE)
+    await field('New password').fill('battery staple')
+    await shot('21-account-reset')
+    await button('Save password', modal()).click()
+    await signedIn()
+    await field('Your password').fill('battery staple')
     await button('Delete account', modal()).click()
     await modal().getByRole('heading', { name: 'Create an account' }).waitFor()
     assert.equal(await call('account'), null)
+    assert.equal(accountServer.users.size, 0)
     await page.keyboard.press('Escape')
   })
 
@@ -1289,6 +1299,7 @@ try {
   }
   server.closeAllConnections()
   server.close()
+  accountServer.close()
   await new Promise((done) => setTimeout(done, 1000))
   rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
 }
