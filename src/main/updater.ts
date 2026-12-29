@@ -11,7 +11,7 @@ function problemOf(error: Error & { code?: string }): string {
     : 'Quillium couldn’t get the update. Try again later.'
 }
 
-const RELEASES_API = 'https://api.github.com/repos/HytexLy/LiveNote/releases?per_page=30'
+const RELEASES_API = 'https://api.github.com/repos/HytexLy/Quillium/releases?per_page=30'
 
 type Release = { tag_name: string; draft: boolean; prerelease: boolean; assets: { name: string }[] }
 
@@ -26,7 +26,7 @@ export async function findUpdateFeed(get: typeof fetch = fetch): Promise<string>
   const releases = (await response.json()) as Release[]
   const release = releases.find((r) => !r.draft && !r.prerelease && r.assets.some((a) => a.name === 'latest.yml'))
   if (!release) throw Object.assign(new Error('No release has a latest.yml file'), { code: 'ERR_UPDATER_NO_PUBLISHED_VERSIONS' })
-  return `https://github.com/HytexLy/LiveNote/releases/download/${encodeURIComponent(release.tag_name)}`
+  return `https://github.com/HytexLy/Quillium/releases/download/${encodeURIComponent(release.tag_name)}`
 }
 
 /** Downloads new versions in the background. They're installed when Quillium closes. */

@@ -8,12 +8,12 @@ const release = (tag_name: string, assets: string[], extra = {}) => ({ tag_name,
 
 test('uses the newest release that has latest.yml', async () => {
   const get = reply([release('Major2', []), release('v1.2.0', ['latest.yml', 'Quillium-Setup-1.2.0.exe']), release('v1.1.0', ['latest.yml'])])
-  expect(await findUpdateFeed(get)).toBe('https://github.com/HytexLy/LiveNote/releases/download/v1.2.0')
+  expect(await findUpdateFeed(get)).toBe('https://github.com/HytexLy/Quillium/releases/download/v1.2.0')
 })
 
 test('skips drafts and prereleases', async () => {
   const get = reply([release('v2.0.0', ['latest.yml'], { draft: true }), release('v1.9.0', ['latest.yml'], { prerelease: true }), release('v1.1.0', ['latest.yml'])])
-  expect(await findUpdateFeed(get)).toBe('https://github.com/HytexLy/LiveNote/releases/download/v1.1.0')
+  expect(await findUpdateFeed(get)).toBe('https://github.com/HytexLy/Quillium/releases/download/v1.1.0')
 })
 
 test('reports when no release can be updated from', async () => {
