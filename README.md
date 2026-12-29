@@ -1,6 +1,6 @@
 # LiveNote
 
-A Windows note-taking app for SACE students. There's no login, and your notes are saved on your PC as you type.
+A Windows note-taking app for Australian students in Years 11 and 12 and at university. There's no login, and your notes are saved on your PC as you type.
 
 ## Features
 
@@ -9,7 +9,8 @@ A Windows note-taking app for SACE students. There's no login, and your notes ar
 - **Vectors:** projectile paths, velocity triangles and vector addition. Describe them in the AI panel and LiveNote works them out without AI, or add vectors by hand in the graph window.
 - **Organisation:** notebooks, stacked topics, search, page history, trash and daily backups
 - **Transcripts:** speech is turned into text on your PC. The audio isn't kept.
-- **AI:** chat, accuracy and SACE outline checks, equations and suggestions. Transcripts and replies of more than 100 words are added as summaries, which you see first. Notes only change when you approve it.
+- **Your course:** LiveNote asks which state you study in. Name a notebook after a subject, such as Physics, and it offers to download the official course outline.
+- **AI:** chat, accuracy and course outline checks, equations and suggestions. Transcripts and replies of more than 100 words are added as summaries, which you see first. Notes only change when you approve it.
 - **AI graphs:** describe a graph (such as “an exothermic reaction pathway”) in the AI panel to preview it. To change a graph, click it and describe the change, or double-click it to edit it by hand. Graphs with made-up values are labelled as examples.
 - **Practice:** summary sheets, flashcards, quizzes and exam-style questions with marking and solutions
 
@@ -21,17 +22,35 @@ Version 1.0.0 can't update itself, so install 1.1.0 over it. Your notes are kept
 
 ## Set up
 
-1. **AI:** in Settings > AI, choose an Ollama model or add a Claude API key. Reading sketches and photos needs a model that supports images. Smaller Ollama models that fit in your graphics memory are much faster.
-2. **SACE:** in Settings > SACE subjects, add a subject, then download or import its outline. You can also import past exams. Then right-click a notebook and choose its subject.
+1. **First launch:** choose your state or territory and your year, then choose **Set up the AI**. This downloads and installs [Ollama](https://ollama.com), which runs AI on your PC, and LiveNote's own model (up to 5 GB in total). You can skip this and do it later from the AI panel.
+2. **Courses:** create a notebook named after a subject, and LiveNote finds its outline. You can also add subjects, outlines and past exams in Settings > Courses.
 3. **Transcripts:** the speech model downloads the first time you record (about 240 MB for the default). After that, it works offline. Get permission before recording anyone.
+
+### Where outlines come from
+
+| State or territory | Source | What LiveNote can download |
+| --- | --- | --- |
+| SA and NT | SACE Board | Subject outlines |
+| Victoria | VCAA | Study designs |
+| Queensland | QCAA | Syllabuses |
+| WA | SCSA | Syllabuses |
+| Tasmania | TASC | Course documents |
+| ACT | BSSS | Course documents |
+| NSW | NESA | Older syllabuses with a Word file. Newer ones are only web pages, so LiveNote links to NESA's download page and you import the file. |
+
+If a website changes or you're offline, you can still import an outline yourself.
+
+### Advanced AI options
+
+In Settings > AI, you can use Claude with your own API key. Under **Advanced**, you can choose another Ollama model or address, change the context size, and show the model menus next to the AI tools. Reading sketches and photos needs a model that supports images.
 
 ## Privacy and limits
 
 - Notes, transcripts, outlines and exams are stored on your PC. If you use Claude or an online Ollama model, the content needed for each AI request is sent online.
 - If Claude declines a request, another Claude model may answer it. You can turn this off in Settings > AI. LiveNote never switches between Ollama and Claude by itself.
 - Updates come from this repository's GitHub releases, so GitHub can see your IP address and app version. Your notes and settings are never sent.
-- Many formulas in SACE outlines are pictures that LiveNote can't read, so check those yourself.
-- AI results can be wrong. Marks and grades are estimates, not official SACE results.
+- Many formulas in course outlines are pictures that LiveNote can't read, so check those yourself.
+- AI results can be wrong. Marks and grades are estimates, not official results.
 - Uninstalling LiveNote doesn't delete your notes.
 
 ## Development

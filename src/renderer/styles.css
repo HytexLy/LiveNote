@@ -498,6 +498,7 @@ mark[data-highlight='orange'] { background: var(--h-orange); }
 .modal > footer { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
 .modal-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 16px; min-height: 0; padding: 8px 20px 20px; overflow-y: auto; }
 .modal-body > * { flex: none; }
+.modal-body a { color: var(--action); }
 
 .math-field math-field {
   display: block;
@@ -591,8 +592,10 @@ mark[data-highlight='orange'] { background: var(--h-orange); }
 .ai-panel, .transcript-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .model-picker { display: flex; flex-wrap: wrap; gap: 6px; }
 .ai-panel > .model-picker { flex: none; padding: 0 14px 10px; border-bottom: 1px solid var(--line); }
-.model-picker select { flex: 1 1 105px; min-width: 0; }
-.model-picker :is(p, .notice) { flex: 1 1 100%; }
+.model-picker > * { flex: 1 1 100%; }
+.model-picker > .hint { flex: 1 1 0; align-self: center; }
+.model-picker > .icon-button { flex: none; }
+.model-picker > select { flex: 1 1 105px; min-width: 0; }
 .chat, .transcript { display: flex; flex: 1; flex-direction: column; gap: 16px; min-height: 0; padding: 14px; overflow-y: auto; }
 .chat-empty { display: flex; flex-direction: column; gap: 8px; margin: auto 0; }
 .message { display: flex; flex: none; flex-direction: column; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
@@ -722,3 +725,10 @@ summary { width: fit-content; cursor: pointer; font-weight: 600; }
   #print-root :is(figure, .sketch, img, tr, .math-block) { break-inside: avoid; }
   #print-root .tableWrapper { overflow: visible; }
 }
+
+/* First launch */
+
+.welcome { display: grid; height: 100%; padding: 24px; place-items: center; overflow-y: auto; }
+.welcome > * { width: min(100%, 500px); }
+.advanced summary, .modal details > summary { width: fit-content; cursor: pointer; font-weight: 600; }
+.advanced .stack, .modal details > fieldset { padding-top: 12px; }

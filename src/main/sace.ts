@@ -2,9 +2,11 @@ import { readFile, stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import mammoth from 'mammoth'
 import { extractText, getDocumentProxy } from 'unpdf'
-import type { SaceOutlineLink, SaceSubjectLink } from '../shared/types'
+import type { OutlineLink } from '../shared/types'
 
-const SITE = 'https://www.sace.sa.edu.au'
+/** The addresses that pages and files can come from. The first is used for links without one. */
+export interface Site { origins: string[] }
+const SACE: Site = { origins: ['https://www.sace.sa.edu.au'] }
 const MAX_BYTES = 30 * 1024 * 1024
 const CHUNK_SIZE = 1400
 const UNREADABLE = '[formula or image not readable]'
@@ -28,27 +30,27 @@ export const decode = (html: string): string =>
     .replace(/\s+/g, ' ')
     .trim()
 
-export function siteUrl(url: string): URL {
-  const parsed = new URL(url, SITE)
-  if (parsed.origin !== SITE) throw new UserError('Outlines can only be downloaded from the SACE website.')
+export function siteUrl(url: string, site = SACE): URL {
+  const parsed = new URL(url, site.origins[0])
+  if (!site.origins.includes(parsed.origin)) throw new UserError('Outlines can only be downloaded from the official website.')
   return parsed
 }
 
-async function download(address: string): Promise<Buffer> {
+export async function download(address: string, site: Site): Promise<Buffer> {
   try {
-    let url = siteUrl(address)
+    let url = siteUrl(address, site)
     for (let hops = 0; hops < 6; hops++) {
       const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(60_000) })
       const next = response.headers.get('location')
       if (response.status >= 300 && response.status < 400 && next) {
-        url = siteUrl(new URL(next, url).href)
+        url = siteUrl(new URL(next, url).href, site)
         continue
       }
       if (response.status === 404) {
-        throw new UserError('This subject’s page wasn’t at the expected address. Download its outline from the SACE website, then import the file.')
+        throw new UserError('This course’s page wasn’t at the expected address. Download its outline from the official website, then import the file.')
       }
       if (!response.ok || !response.body) {
-        throw new UserError(`The SACE website returned an error (${response.status}). Try again later, or import the outline as a file.`)
+        throw new UserError(`The official website returned an error (${response.status}). Try again later, or import the outline as a file.`)
       }
       const parts: Uint8Array[] = []
       let size = 0
@@ -59,14 +61,14 @@ async function download(address: string): Promise<Buffer> {
       }
       return Buffer.concat(parts)
     }
-    throw new UserError('The SACE website redirected too many times. Import the outline as a file instead.')
+    throw new UserError('The official website redirected too many times. Import the outline as a file instead.')
   } catch (error) {
     if (error instanceof UserError) throw error
-    throw new UserError('Couldn’t reach the SACE website. Check your internet connection, or import the outline as a file.')
+    throw new UserError('Couldn’t reach the official website. Check your internet connection, or import the outline as a file.')
   }
 }
 
-export function parseSubjectLinks(html: string): SaceSubjectLink[] {
+export function parseSubjectLinks(html: string): { slug: string; name: string }[] {
   const found = new Map<string, string>()
   for (const m of html.matchAll(/<a\b[^>]*href="[^"]*\/studying\/subjects\/([a-z0-9-]+)"[^>]*>([\s\S]*?)<\/a>/g)) {
     const name = decode(m[2])
@@ -75,8 +77,8 @@ export function parseSubjectLinks(html: string): SaceSubjectLink[] {
   return [...found].map(([slug, name]) => ({ slug, name })).sort((a, b) => a.name.localeCompare(b.name))
 }
 
-export function parseOutlineLinks(html: string): SaceOutlineLink[] {
-  const found = new Map<string, SaceOutlineLink>()
+export function parseOutlineLinks(html: string): OutlineLink[] {
+  const found = new Map<string, OutlineLink>()
   for (const m of html.matchAll(/<a\b[^>]*href="([^"]*\/documents\/[^"]*)"[^>]*>([\s\S]*?)<\/a>/g)) {
     const title = decode(m[2]).replace(/\.(docx|pdf)\b.*$/i, '')
     if (!/outline/i.test(title) || !/\.(docx|pdf)/i.test(m[1])) continue
@@ -88,21 +90,6 @@ export function parseOutlineLinks(html: string): SaceOutlineLink[] {
     }
   }
   return [...found.values()]
-}
-
-export async function listSaceSubjects(): Promise<SaceSubjectLink[]> {
-  const subjects = parseSubjectLinks((await download('/studying/subjects')).toString('utf8'))
-  if (!subjects.length) throw new Error('No subjects were found because the SACE website has changed. Import the outline as a file instead.')
-  return subjects
-}
-
-export async function listSaceOutlines(slug: string): Promise<SaceOutlineLink[]> {
-  if (!/^[a-z0-9-]+$/.test(slug)) throw new Error('That subject address isn’t valid.')
-  const outlines = parseOutlineLinks((await download(`/web/${slug}`)).toString('utf8'))
-  if (!outlines.length) {
-    throw new Error('No outline was found on this subject’s page. Download it from the SACE website, then import the file.')
-  }
-  return outlines
 }
 
 export interface ParsedDoc { chunks: { heading: string; text: string }[]; unreadable: number }
@@ -201,8 +188,6 @@ export async function parseDocument(data: Buffer): Promise<ParsedDoc> {
   if (!parsed.chunks.length) throw new Error('No text was found in this file. Scanned documents aren’t supported.')
   return parsed
 }
-
-export const downloadOutline = async (url: string): Promise<ParsedDoc> => parseDocument(await download(url))
 
 export async function importFile(path: string): Promise<{ name: string; parsed: ParsedDoc }> {
   if ((await stat(path)).size > MAX_BYTES) throw new Error('That file is too large to import.')

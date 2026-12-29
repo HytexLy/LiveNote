@@ -16,6 +16,7 @@ import {
 import { Elapsed, TranscriptPanel } from './TranscriptPanel'
 import { addNode, newNoteParent, Tree } from './Tree'
 import { IconButton, Overlays } from './ui'
+import { Welcome } from './Welcome'
 
 const openSearch = () => void openDialog((close) => <SearchDialog close={close} />)
 
@@ -55,7 +56,7 @@ export async function start(): Promise<void> {
     })
     window.addEventListener('resize', fitLayout)
     window.addEventListener('keydown', (event) => {
-      if (!event.ctrlKey || event.shiftKey || event.altKey || get().dialogs.length || !get().settings) return
+      if (!event.ctrlKey || event.shiftKey || event.altKey || get().dialogs.length || !get().settings?.region) return
       if (event.key.toLowerCase() === 'k') openSearch()
       else if (event.key.toLowerCase() === 'n') newNote()
       else return
@@ -138,7 +139,7 @@ function NoNote() {
   ) : (
     <div className="empty">
       <h1>Create your first notebook</h1>
-      <p>Use one for each subject. You can add topics and notes inside it. Everything is saved on this PC as you type.</p>
+      <p>Use one for each subject and name it after the subject, such as Physics. LiveNote can then find the course outline for you. Everything is saved on this PC as you type.</p>
       <button type="button" className="primary" onClick={() => void addNode('notebook', null)}>Create a notebook</button>
     </div>
   )
@@ -183,6 +184,7 @@ class Guard extends Component<{ children: ReactNode }, { error: unknown }> {
 function Main() {
   const { settings, view, noteId, noteReload, sidebar, panel } = useStore()
   if (!settings) return null
+  if (!settings.region) return <Welcome />
   const notes = view === 'notes'
   return (
     <div className="app">

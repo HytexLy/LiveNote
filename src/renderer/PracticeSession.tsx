@@ -206,7 +206,7 @@ function MarkView({ mark, item }: { mark: Mark; item: Question }) {
   )
 }
 
-const ESTIMATE = 'Results are AI estimates, not official SACE results.'
+const ESTIMATE = 'Results are AI estimates, not official results.'
 
 function AiNote() {
   const ai = useStore((s) => s.ai)
