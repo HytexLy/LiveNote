@@ -3,14 +3,21 @@ import { basename, join } from 'node:path'
 import type { BackupFile } from '../shared/types'
 import { checkDatabase, type Store } from './db'
 
-const DAILY = /^LiveNote \d{4}-\d{2}-\d{2}\.livenote$/
+// Backups made before the app was renamed from LiveNote are tidied up too.
+const DAILY = /^(Quillium|LiveNote) \d{4}-\d{2}-\d{2}\.livenote$/
 const DAILY_KEPT = 14
-const SAFETY = /^LiveNote before restore .*\.livenote$/
+const SAFETY = /^(Quillium|LiveNote) before restore .*\.livenote$/
 const SAFETY_KEPT = 5
 
 const two = (n: number) => String(n).padStart(2, '0')
 const day = (d: Date) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
 const stamp = (d: Date) => `${day(d)} ${two(d.getHours())}-${two(d.getMinutes())}-${two(d.getSeconds())}`
+
+/** Keeps using the backup folder made under the app's old name, if there is one. */
+export function defaultBackupDir(documents: string): string {
+  const old = join(documents, 'LiveNote Backups')
+  return existsSync(old) ? old : join(documents, 'Quillium Backups')
+}
 
 export function listBackups(dir: string): BackupFile[] {
   if (!existsSync(dir)) return []
@@ -47,7 +54,7 @@ function prune(dir: string, pattern: RegExp, keep: number): void {
 
 /** Does nothing if today's backup already exists. */
 export function dailyBackup(store: Store, dir: string): void {
-  const name = `LiveNote ${day(new Date())}.livenote`
+  const name = `Quillium ${day(new Date())}.livenote`
   if (existsSync(join(dir, name))) return
   write(store, dir, name)
   prune(dir, DAILY, DAILY_KEPT)
@@ -55,7 +62,7 @@ export function dailyBackup(store: Store, dir: string): void {
 
 /** Manual backups are never removed automatically. */
 export function manualBackup(store: Store, dir: string): string {
-  return basename(write(store, dir, `LiveNote manual ${stamp(new Date())}.livenote`))
+  return basename(write(store, dir, `Quillium manual ${stamp(new Date())}.livenote`))
 }
 
 /** Replaces the database with a backup and returns the newly opened store. If it fails, the old data is kept. */
@@ -73,7 +80,7 @@ export function restoreBackup(
   try {
     copyFileSync(source, incoming)
     checkDatabase(incoming)
-    write(store, dir, `LiveNote before restore ${stamp(new Date())}.livenote`)
+    write(store, dir, `Quillium before restore ${stamp(new Date())}.livenote`)
     prune(dir, SAFETY, SAFETY_KEPT)
   } catch (error) {
     rmSync(incoming, { force: true })

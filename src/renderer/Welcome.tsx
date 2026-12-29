@@ -4,7 +4,7 @@ import { PlaceFields } from './Courses'
 import { SetUpAi } from './SetUpAi'
 import { attempt, changeSettings, useStore } from './store'
 
-/** Shown the first time LiveNote opens. */
+/** Shown the first time Quillium opens. */
 export function Welcome() {
   const [place, setPlace] = useState<Place>({ region: '', level: '' })
   const [step, setStep] = useState(1)
@@ -14,8 +14,8 @@ export function Welcome() {
     <main className="welcome">
       {step === 1 ? (
         <form className="stack" onSubmit={(e) => { e.preventDefault(); setStep(2) }}>
-          <h1>Welcome to LiveNote</h1>
-          <p>Tell LiveNote where you study, so your notes and practice questions match your course.</p>
+          <h1>Welcome to Quillium</h1>
+          <p>Tell Quillium where you study, so your notes and practice questions match your course.</p>
           <PlaceFields {...place} onChange={(change) => setPlace({ ...place, ...change })} />
           <button className="primary fit" disabled={!place.region || !place.level}>Continue</button>
           <p className="hint">You can change this later in Settings. Your answers stay on this PC.</p>

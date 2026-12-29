@@ -1,11 +1,11 @@
 appId: com.livenote.app
-productName: LiveNote
+productName: Quillium
 directories:
   output: dist
   buildResources: build
 npmRebuild: false
 electronLanguages: [en-GB, en-US]
-# Removes Electron's graphics card files that LiveNote doesn't use.
+# Removes Electron's graphics card files that Quillium doesn't use.
 afterPack: build/afterPack.cjs
 files:
   - out/**
@@ -26,7 +26,7 @@ files:
   - '!node_modules/@img/sharp-wasm32/**'
   - '!node_modules/@emnapi/**'
   - '!node_modules/**/*.{map,d.ts,d.mts,d.cts,md}'
-  # The speech engine's library imports sharp for images, which LiveNote never uses, so a tiny stand-in replaces it.
+  # The speech engine's library imports sharp for images, which Quillium never uses, so a tiny stand-in replaces it.
   - '!node_modules/sharp/**'
   - '!node_modules/@img/**'
   - from: build/sharp-stub
@@ -45,13 +45,13 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
-  artifactName: LiveNote-Setup-${version}.${ext}
+  artifactName: Quillium-Setup-${version}.${ext}
   # Uninstalling never deletes notes.
   deleteAppDataOnUninstall: false
   # Compresses the whole app as one block, which keeps the installer under 100 MB.
   # Updates then download the full installer instead of only the parts that changed.
   differentialPackage: false
-# Where LiveNote gets its updates. Building never uploads anything.
+# Where Quillium gets its updates. Building never uploads anything.
 publish:
   provider: github
   owner: HytexLy

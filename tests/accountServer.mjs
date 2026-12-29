@@ -1,4 +1,4 @@
-// A pretend Supabase with the parts LiveNote's accounts use. Emails always carry the code 123456.
+// A pretend Supabase with the parts Quillium's accounts use. Emails always carry the code 123456.
 import http from 'node:http'
 
 export const CODE = '123456'

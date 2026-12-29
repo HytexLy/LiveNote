@@ -23,7 +23,7 @@ async function openMicrophone(): Promise<MediaStream> {
   } catch (error) {
     const name = error instanceof DOMException ? error.name : ''
     if (name === 'NotAllowedError') {
-      throw new Error('LiveNote can’t use the microphone. In Windows Settings, open Privacy & security > Microphone and allow desktop apps.')
+      throw new Error('Quillium can’t use the microphone. In Windows Settings, open Privacy & security > Microphone and allow desktop apps.')
     }
     if (micId && ['NotFoundError', 'OverconstrainedError'].includes(name)) {
       throw new Error('The chosen microphone isn’t connected. Connect it, or choose another one in Settings.')
@@ -38,7 +38,7 @@ export async function startRecording(noteId: string): Promise<void> {
   if (!recall('recording-notice', false)) {
     const agreed = await confirmDialog({
       title: 'Before you record',
-      message: 'Ask your teacher for permission to record, and follow your school’s rules. Audio is turned into text on this PC and is never saved. Only the transcript is kept, with this note. The first time, LiveNote also downloads the speech model.',
+      message: 'Ask your teacher for permission to record, and follow your school’s rules. Audio is turned into text on this PC and is never saved. Only the transcript is kept, with this note. The first time, Quillium also downloads the speech model.',
       confirm: 'I have permission'
     })
     if (!agreed) return

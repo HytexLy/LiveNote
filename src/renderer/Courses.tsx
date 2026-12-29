@@ -117,7 +117,7 @@ function CourseDialog({ name, notebook, subject, close }: Find & { close: () => 
       <p>
         {isUni
           ? 'Import your subject’s outline or course guide, and the AI will use it to check your notes and write practice questions.'
-          : `LiveNote can download the official ${info!.certificate} course outline. The AI uses it to check your notes and write practice questions that match your course.`}
+          : `Quillium can download the official ${info!.certificate} course outline. The AI uses it to check your notes and write practice questions that match your course.`}
       </p>
       <fieldset className="contents" disabled={busy}>
         <div className={isUni ? 'contents' : 'two-columns'}>
@@ -177,7 +177,7 @@ function CourseDialog({ name, notebook, subject, close }: Find & { close: () => 
         )}
         {info && !isUni && !looking && !outline && (course || problem) && (
           <p className="notice">
-            {!problem && `${info.publisher} doesn’t have a file for this course that LiveNote can download. `}
+            {!problem && `${info.publisher} doesn’t have a file for this course that Quillium can download. `}
             Get the outline from the <a href={current?.page ?? info.site} target="_blank" rel="noreferrer">{info.publisher} website</a> as
             a PDF or Word (.docx) file, then choose Import a file.
           </p>

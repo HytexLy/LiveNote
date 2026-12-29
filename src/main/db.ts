@@ -520,7 +520,7 @@ export class Store {
   }
 }
 
-/** Throws if the file isn't a healthy LiveNote database. */
+/** Throws if the file isn't a healthy Quillium database. */
 export function checkDatabase(path: string): void {
   let db: DatabaseSync | undefined
   try {
@@ -533,8 +533,8 @@ export function checkDatabase(path: string): void {
   } catch (error) {
     throw new Error(
       (error as Error).message === 'newer'
-        ? 'This backup was made by a newer version of LiveNote.'
-        : 'This file isn’t a LiveNote backup, or it’s damaged.'
+        ? 'This backup was made by a newer version of Quillium.'
+        : 'This file isn’t a Quillium backup, or it’s damaged.'
     )
   } finally {
     db?.close()

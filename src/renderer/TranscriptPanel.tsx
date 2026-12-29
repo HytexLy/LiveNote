@@ -38,7 +38,7 @@ function Status() {
     return (
       <div className="notice error" role="alert">
         <p>{status.message}</p>
-        {status.pendingSeconds > 0 && <p>Audio waiting to be transcribed will be lost if you close LiveNote.</p>}
+        {status.pendingSeconds > 0 && <p>Audio waiting to be transcribed will be lost if you close Quillium.</p>}
         <button type="button" onClick={() => void attempt(() => api.retryTranscription())}>Try again</button>
       </div>
     )

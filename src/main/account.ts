@@ -1,7 +1,7 @@
 import type { Account } from '../shared/types'
 
 /**
- * The Supabase project that holds LiveNote's accounts. The key is meant to be public: it only allows what anyone can do,
+ * The Supabase project that holds Quillium's accounts. The key is meant to be public: it only allows what anyone can do,
  * such as signing up. Never put a secret or service key here.
  */
 export const ACCOUNT_SERVER = {
@@ -41,7 +41,7 @@ const MESSAGES: Record<string, string> = {
   user_already_exists: 'There’s already an account with this email. Sign in instead.',
   email_exists: 'There’s already an account with this email. Sign in instead.',
   email_address_invalid: 'That email address can’t be used. Check it for mistakes.',
-  email_address_not_authorized: 'LiveNote can’t send emails to that address yet.',
+  email_address_not_authorized: 'Quillium can’t send emails to that address yet.',
   weak_password: 'That password is too easy to guess. Try a longer one.',
   same_password: 'Choose a password that’s different from your current one.',
   otp_expired: 'That code is wrong or has expired. Check it, or send a new one.',
@@ -114,7 +114,7 @@ export class Accounts {
     if (session) void this.revoke(session).catch(() => {})
   }
 
-  /** Emails a code. The server doesn't say whether the account exists, so neither does LiveNote. */
+  /** Emails a code. The server doesn't say whether the account exists, so neither does Quillium. */
   async sendReset(email: string): Promise<void> {
     await this.post('/auth/v1/recover', { email: cleanEmail(email) })
   }
@@ -214,7 +214,7 @@ export class Accounts {
       text = await response.text()
     } catch (error) {
       console.error('The account server couldn’t be reached:', error)
-      throw new Error('LiveNote couldn’t reach the account server. Check your internet connection. Your notes still work offline.')
+      throw new Error('Quillium couldn’t reach the account server. Check your internet connection. Your notes still work offline.')
     }
     let reply: any = null
     try {

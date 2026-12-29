@@ -196,7 +196,7 @@ export const ImageBlock = Node.create({
       renderHTML: (attrs) => ({ 'data-width': attrs.width })
     }
   }),
-  // Only images stored in LiveNote are allowed, so pasted pages can't load images from the internet.
+  // Only images stored in Quillium are allowed, so pasted pages can't load images from the internet.
   parseHTML: () => [{ tag: 'img[src^="livenote-asset:"]' }],
   renderHTML: ({ HTMLAttributes }) => ['img', HTMLAttributes]
 })

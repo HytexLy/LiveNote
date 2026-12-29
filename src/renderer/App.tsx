@@ -104,7 +104,7 @@ function TopBar() {
       )}
       {update.state === 'ready' && (
         <button
-          type="button" className="panel-button" title={`LiveNote ${update.version} is ready. It also installs when you close LiveNote.`}
+          type="button" className="panel-button" title={`Quillium ${update.version} is ready. It also installs when you close Quillium.`}
           onClick={() => void attempt(() => api.restartToUpdate())}
         >
           <RotateCw size={15} aria-hidden /> Restart to update
@@ -139,7 +139,7 @@ function NoNote() {
   ) : (
     <div className="empty">
       <h1>Create your first notebook</h1>
-      <p>Use one for each subject and name it after the subject, such as Physics. LiveNote can then find the course outline for you. Everything is saved on this PC as you type.</p>
+      <p>Use one for each subject and name it after the subject, such as Physics. Quillium can then find the course outline for you. Everything is saved on this PC as you type.</p>
       <button type="button" className="primary" onClick={() => void addNode('notebook', null)}>Create a notebook</button>
     </div>
   )
@@ -204,13 +204,13 @@ function Main() {
 
 export function App({ error }: { error: string | null }) {
   useEffect(() => {
-    document.title = 'LiveNote'
+    document.title = 'Quillium'
   }, [])
   return (
     <>
       <Guard>
         {error
-          ? <div className="empty" role="alert"><h1>LiveNote couldn’t open your notes</h1><p>{error}</p></div>
+          ? <div className="empty" role="alert"><h1>Quillium couldn’t open your notes</h1><p>{error}</p></div>
           : <Main />}
       </Guard>
       <Overlays />

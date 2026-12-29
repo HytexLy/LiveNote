@@ -43,7 +43,7 @@ export interface Context {
   /** Called once the page has saved its changes. */
   onSaved: (error: string | null) => void
   updater: ReturnType<typeof createUpdater>
-  /** Saves everything, then restarts LiveNote to install an update. */
+  /** Saves everything, then restarts Quillium to install an update. */
   restartToUpdate: () => void
 }
 
@@ -69,7 +69,7 @@ export function createServices(ctx: Context) {
       write: async (text) => {
         if (text === null) return rm(sessionFile, { force: true })
         if (!(await safeStorage.isAsyncEncryptionAvailable())) {
-          throw new Error('Windows encryption isn’t available, so LiveNote can’t keep you signed in safely.')
+          throw new Error('Windows encryption isn’t available, so Quillium can’t keep you signed in safely.')
         }
         await writeFile(sessionFile, await safeStorage.encryptStringAsync(text))
       }
@@ -94,7 +94,7 @@ export function createServices(ctx: Context) {
     level: '',
     showModels: false
   }
-  // Everyone who set up a subject before LiveNote asked where they live used the SACE.
+  // Everyone who set up a subject before Quillium asked where they live used the SACE.
   if (store.getSettings().region === undefined && store.subjects().length) {
     store.setSettings({ region: 'SA', level: store.subjects().some((s) => s.stage === 'Stage 2') ? 'year12' : 'year11' })
   }
@@ -277,7 +277,7 @@ export function createServices(ctx: Context) {
     aiStatus: () => ai.status(),
     models: (provider: Provider) => ai.models(provider),
     cancelAi: (requestId: string) => ai.cancel(requestId),
-    /** Gets LiveNote’s own AI ready on this PC and switches to it. */
+    /** Gets Quillium’s own AI ready on this PC and switches to it. */
     setUpAi: async (): Promise<Settings> => {
       try {
         await ai.setUp(LIVENOTE_MODEL, thisPc, (download) => ctx.emit({ type: 'model-download', download }))
@@ -329,7 +329,7 @@ export function createServices(ctx: Context) {
         ;[source] = await openDialog({
           title: 'Choose a backup',
           properties: ['openFile'],
-          filters: [{ name: 'LiveNote backups', extensions: ['livenote'] }]
+          filters: [{ name: 'Quillium backups', extensions: ['livenote'] }]
         })
         if (!source) return false
       } else if (!listBackups(dir).some((b) => b.path === source)) throw new Error('That backup no longer exists.')

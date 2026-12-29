@@ -51,7 +51,7 @@ function Appearance({ settings }: { settings: Settings }) {
   )
 }
 
-export const modelLabel = (m: ModelInfo) => (m.id === LIVENOTE_MODEL ? 'LiveNote' : m.label) + (m.online ? ' (online)' : '')
+export const modelLabel = (m: ModelInfo) => (m.id === LIVENOTE_MODEL ? 'Quillium' : m.label) + (m.online ? ' (online)' : '')
 
 function ModelSelect({ provider, settings, refresh }: { provider: 'ollama' | 'claude'; settings: Settings; refresh: number }) {
   const { data: models, error, loading, reload } = useLoad(() => api.models(provider), [settings.ollamaUrl, settings.ollamaModel, refresh])
@@ -74,8 +74,8 @@ function ModelSelect({ provider, settings, refresh }: { provider: 'ollama' | 'cl
       </div>
       {provider === 'ollama' && model !== LIVENOTE_MODEL && (
         <div className="model-offer">
-          <p className="hint">LiveNote’s own model is trained to check notes against course outlines and to make graphs and equations.</p>
-          <button type="button" onClick={() => void change({ ollamaModel: LIVENOTE_MODEL })}>Use LiveNote’s model</button>
+          <p className="hint">Quillium’s own model is trained to check notes against course outlines and to make graphs and equations.</p>
+          <button type="button" onClick={() => void change({ ollamaModel: LIVENOTE_MODEL })}>Use Quillium’s model</button>
         </div>
       )}
       {error && <p className="notice error" role="alert">{error}</p>}
@@ -144,7 +144,7 @@ function Ai({ settings }: { settings: Settings }) {
             </>
           ) : (
             <>
-              <p className="hint">LiveNote uses a free program called Ollama to run AI on this PC. You can use another of its models, or Ollama on another computer.</p>
+              <p className="hint">Quillium uses a free program called Ollama to run AI on this PC. You can use another of its models, or Ollama on another computer.</p>
               <ModelSelect provider="ollama" settings={settings} refresh={refresh} />
               <form
                 className="with-button"
@@ -191,7 +191,7 @@ function SubjectItem({ subject }: { subject: Subject }) {
           label={`Delete ${subject.name} ${subject.stage}`}
           onClick={async () => {
             const ok = await confirmDialog({
-              title: `Delete ${subject.name}?`, message: 'Its outlines and past exams will be deleted from LiveNote. Your notes won’t change.',
+              title: `Delete ${subject.name}?`, message: 'Its outlines and past exams will be deleted from Quillium. Your notes won’t change.',
               confirm: 'Delete', danger: true
             })
             if (ok) await attempt(async () => { await api.deleteSubject(subject.id); await refreshSubjects(); await refreshTree() })
@@ -237,13 +237,13 @@ function Subjects({ settings }: { settings: Settings }) {
   return (
     <>
       <PlaceFields region={settings.region} level={settings.level} onChange={(place) => void change(place)} />
-      {settings.level !== 'uni' && <p className="hint">Name a notebook after a subject, such as Physics, and LiveNote will offer to download its official course outline.</p>}
+      {settings.level !== 'uni' && <p className="hint">Name a notebook after a subject, such as Physics, and Quillium will offer to download its official course outline.</p>}
       {settings.level === 'uni' && <p className="hint">Add each subject you’re taking, then import its outline so the AI knows what it covers.</p>}
       <button type="button" className="primary fit" onClick={() => findCourse({ name: '' })}>Add a subject</button>
       {subjects.map((s) => <SubjectItem key={s.id} subject={s} />)}
       {subjects.length > 0 && (
         <p className="hint">
-          You can import PDF and Word (.docx) files, but not scanned pages. Many formulas in course outlines are pictures that LiveNote can’t read, so check those yourself.
+          You can import PDF and Word (.docx) files, but not scanned pages. Many formulas in course outlines are pictures that Quillium can’t read, so check those yourself.
         </p>
       )}
     </>
@@ -298,7 +298,7 @@ function Backups({ settings }: { settings: Settings }) {
   const restore = async (path: string | null, when?: string) => {
     const ok = await confirmDialog({
       title: 'Restore this backup?',
-      message: `${when ? `Your notes will go back to how they were on ${when}.` : 'Your notes will be replaced with the ones in the backup you choose.'} LiveNote backs up your current notes first.`,
+      message: `${when ? `Your notes will go back to how they were on ${when}.` : 'Your notes will be replaced with the ones in the backup you choose.'} Quillium backs up your current notes first.`,
       confirm: path ? 'Restore' : 'Choose backup', danger: true
     })
     if (!ok) return
@@ -306,7 +306,7 @@ function Backups({ settings }: { settings: Settings }) {
     let finish = () => {}
     void openDialog((close) => {
       finish = close
-      return <Modal title="Restoring your notes" size="small" onClose={() => {}}><p role="status">Keep LiveNote open until this finishes.</p></Modal>
+      return <Modal title="Restoring your notes" size="small" onClose={() => {}}><p role="status">Keep Quillium open until this finishes.</p></Modal>
     })
     await run(async () => {
       await flushSaves()
@@ -320,7 +320,7 @@ function Backups({ settings }: { settings: Settings }) {
 
   return (
     <>
-      <p>LiveNote backs up everything once a day. To protect your notes if this PC is lost or damaged, choose a folder on another drive or one that syncs online.</p>
+      <p>Quillium backs up everything once a day. To protect your notes if this PC is lost or damaged, choose a folder on another drive or one that syncs online.</p>
       <div className="field">
         Backup folder
         <code className="path">{settings.backupDir}</code>
@@ -371,13 +371,13 @@ function Updates() {
   const busy = update.state === 'checking' || update.state === 'downloading'
   return (
     <>
-      <p>You have LiveNote {version}. New versions download in the background and install when you close LiveNote. Your notes are always kept.</p>
+      <p>You have Quillium {version}. New versions download in the background and install when you close Quillium. Your notes are always kept.</p>
       <div role="status">
         {update.state === 'off' && <p className="notice">Updates only work in the installed app.</p>}
         {update.state === 'checking' && <p>Checking for updates…</p>}
         {update.state === 'latest' && <p>You have the latest version.</p>}
-        {update.state === 'downloading' && <p>Downloading LiveNote {update.version} ({update.percent}%)…</p>}
-        {update.state === 'ready' && <p>LiveNote {update.version} is ready to install.</p>}
+        {update.state === 'downloading' && <p>Downloading Quillium {update.version} ({update.percent}%)…</p>}
+        {update.state === 'ready' && <p>Quillium {update.version} is ready to install.</p>}
       </div>
       {update.state === 'error' && <p className="notice error" role="alert">{update.message}</p>}
       <div className="button-row">
@@ -385,7 +385,7 @@ function Updates() {
           ? <button type="button" className="primary" onClick={() => void attempt(() => api.restartToUpdate())}>Restart to update</button>
           : <button type="button" disabled={busy || update.state === 'off'} onClick={() => void attempt(() => api.checkForUpdates())}>Check for updates</button>}
       </div>
-      <p className="hint">Updates come from LiveNote’s GitHub page. Windows may ask for permission to install them. Your notes and settings are never sent.</p>
+      <p className="hint">Updates come from Quillium’s GitHub page. Windows may ask for permission to install them. Your notes and settings are never sent.</p>
     </>
   )
 }
@@ -400,7 +400,7 @@ function SettingsDialog({ initial, close }: { initial: SettingsTab; close: () =>
           {(Object.keys(TABS) as SettingsTab[]).map((t) => (
             <button key={t} type="button" aria-current={t === tab ? 'page' : undefined} onClick={() => setTab(t)}>{TABS[t]}</button>
           ))}
-          <small>LiveNote {version}</small>
+          <small>Quillium {version}</small>
         </nav>
         <div className="settings-page stack">
           {tab === 'appearance' && <Appearance settings={settings!} />}
