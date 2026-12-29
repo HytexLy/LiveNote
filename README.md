@@ -1,6 +1,6 @@
 # LiveNote
 
-A Windows note-taking app for SACE students. There's no login, and your notes are saved on your PC as you type.
+A Windows note-taking app for SACE students. You don't need an account, and your notes are saved on your PC as you type.
 
 ## Features
 
@@ -11,6 +11,7 @@ A Windows note-taking app for SACE students. There's no login, and your notes ar
 - **Transcripts:** speech is turned into text on your PC. The audio isn't kept.
 - **AI:** chat, accuracy and SACE outline checks, equations and suggestions. Transcripts and replies of more than 100 words are added as summaries, which you see first. Notes only change when you approve it.
 - **AI graphs:** describe a graph (such as “an exothermic reaction pathway”) in the AI panel to preview it. To change a graph, click it and describe the change, or double-click it to edit it by hand. Graphs with made-up values are labelled as examples.
+- **Accounts (optional):** create an account with an email and password in Settings > Account. For now it only works on your PC, and doesn't sync or lock your notes.
 - **Practice:** summary sheets, flashcards, quizzes and exam-style questions with marking and solutions
 
 ## Install
@@ -27,6 +28,7 @@ Version 1.0.0 can't update itself, so install 1.1.0 over it. Your notes are kept
 
 ## Privacy and limits
 
+- Accounts are stored on your PC in `accounts.json`, and never sent online. Only a salted hash of the password is saved. Forgotten passwords can't be reset yet.
 - Notes, transcripts, outlines and exams are stored on your PC. If you use Claude or an online Ollama model, the content needed for each AI request is sent online.
 - If Claude declines a request, another Claude model may answer it. You can turn this off in Settings > AI. LiveNote never switches between Ollama and Claude by itself.
 - Updates come from this repository's GitHub releases, so GitHub can see your IP address and app version. Your notes and settings are never sent.
@@ -48,9 +50,13 @@ Use a current version of Node.js (tested with 24).
 
 The options for `test:app` are at the top of `tests/app.e2e.mjs`.
 
+### Moving accounts online
+
+Accounts go through the `AccountService` interface in `src/main/account.ts`. To use an online service, write a class with the same methods, use it instead of `LocalAccounts` in `src/main/ipc.ts`, and update the wording in `src/renderer/Account.tsx`. Accounts made on a PC don't move across by themselves, so people would sign up again.
+
 ### Publishing an update
 
-Updates only work if this repository is public, because LiveNote has no login. This also makes its code public.
+Updates only work if this repository is public, because LiveNote doesn't sign in to GitHub. This also makes its code public.
 
 1. Increase `version` in `package.json` (for example, with `npm version patch --no-git-tag-version`).
 2. Run `npm run dist`. This only builds the files and doesn't publish anything.

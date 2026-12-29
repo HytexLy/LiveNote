@@ -7,6 +7,7 @@ import type {
   Attempt, ChatRequest, DocNode, GenerateRequest, MainEvent, MarkRequest, NodeKind, Provider, Settings
 } from '../shared/types'
 import { LIVENOTE_MODEL } from '../shared/types'
+import { LocalAccounts, type AccountService } from './account'
 import { Ai } from './ai'
 import { dailyBackup, listBackups, manualBackup, restoreBackup } from './backup'
 import { Store } from './db'
@@ -45,6 +46,9 @@ export interface Context {
 export function createServices(ctx: Context) {
   let store = new Store(join(ctx.dataDir, 'livenote.db'))
   const keyFile = join(ctx.dataDir, 'claude-key.bin')
+
+  // Kept out of the database, so sharing or restoring a backup never includes passwords.
+  const accounts: AccountService = new LocalAccounts(join(ctx.dataDir, 'accounts.json'))
 
   const defaults: Settings = {
     theme: 'system',
@@ -138,6 +142,14 @@ export function createServices(ctx: Context) {
       }
       await writeFile(keyFile, await safeStorage.encryptStringAsync(key.trim()))
     },
+
+    // Account
+    account: () => accounts.current(),
+    signUp: (email: string, password: string) => accounts.signUp(email, password),
+    signIn: (email: string, password: string) => accounts.signIn(email, password),
+    signOut: () => accounts.signOut(),
+    changePassword: (current: string, next: string) => accounts.changePassword(current, next),
+    deleteAccount: (password: string) => accounts.deleteAccount(password),
 
     // Notes
     tree: () => store.tree(),
