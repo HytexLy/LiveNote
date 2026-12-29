@@ -4,14 +4,16 @@ import type { ModelInfo, Settings, Subject } from '../shared/types'
 import { LIVENOTE_MODEL } from '../shared/types'
 import { AccountSettings } from './Account'
 import { api } from './api'
+import { findCourse, PlaceFields } from './Courses'
+import { SetUpAi } from './SetUpAi'
 import { discardSaves, flushSaves } from './autosave'
-import { attempt, changeSettings, downloadModel, messageOf, openDialog, refreshAi, refreshSubjects, refreshTree, remember, toast, useStore } from './store'
+import { attempt, changeSettings, messageOf, openDialog, refreshAi, refreshSubjects, refreshTree, remember, toast, useStore } from './store'
 import { confirmDialog, formatDate, IconButton, Modal, plural, useLoad } from './ui'
 
-const TABS = { appearance: 'Appearance', ai: 'AI', subjects: 'SACE subjects', transcription: 'Transcription', backups: 'Backups', updates: 'Updates', account: 'Account' }
+const TABS = { subjects: 'Courses', ai: 'AI', appearance: 'Appearance', transcription: 'Transcription', backups: 'Backups', updates: 'Updates', account: 'Account' }
 export type SettingsTab = keyof typeof TABS
 
-export const openSettings = (tab: SettingsTab = 'appearance') =>
+export const openSettings = (tab: SettingsTab = 'subjects') =>
   void openDialog((close) => <SettingsDialog initial={tab} close={close} />)
 
 const change = (value: Partial<Settings>) => attempt(() => changeSettings(value))
@@ -49,20 +51,7 @@ function Appearance({ settings }: { settings: Settings }) {
   )
 }
 
-export const modelLabel = (m: ModelInfo) => (m.id === LIVENOTE_MODEL ? 'LiveNote (made for SACE)' : m.label) + (m.online ? ' (online)' : '')
-
-/** Downloads LiveNote’s own model, showing how far it has got. */
-export function DownloadModel() {
-  const download = useStore((s) => s.modelDownload)
-  if (!download) return <button type="button" onClick={() => void downloadModel()}>Download LiveNote’s model (2.5 GB)</button>
-  return (
-    <div className="model-download" role="status">
-      <progress max={100} value={download.percent ?? undefined} />
-      <span>{download.percent === null ? 'Getting ready…' : `Downloading… ${download.percent}%`}</span>
-      <button type="button" onClick={() => void attempt(() => api.cancelDownload())}>Cancel</button>
-    </div>
-  )
-}
+export const modelLabel = (m: ModelInfo) => (m.id === LIVENOTE_MODEL ? 'LiveNote' : m.label) + (m.online ? ' (online)' : '')
 
 function ModelSelect({ provider, settings, refresh }: { provider: 'ollama' | 'claude'; settings: Settings; refresh: number }) {
   const { data: models, error, loading, reload } = useLoad(() => api.models(provider), [settings.ollamaUrl, settings.ollamaModel, refresh])
@@ -83,16 +72,13 @@ function ModelSelect({ provider, settings, refresh }: { provider: 'ollama' | 'cl
         </label>
         <button type="button" disabled={loading} onClick={reload}>Refresh</button>
       </div>
-      {provider === 'ollama' && models && model !== LIVENOTE_MODEL && (
+      {provider === 'ollama' && model !== LIVENOTE_MODEL && (
         <div className="model-offer">
-          <p className="hint">LiveNote’s own model is trained to check notes against SACE outlines and to make graphs and equations. It runs on this PC.</p>
-          {models.some((m) => m.id === LIVENOTE_MODEL)
-            ? <button type="button" onClick={() => void change({ ollamaModel: LIVENOTE_MODEL })}>Use LiveNote’s model</button>
-            : <DownloadModel />}
+          <p className="hint">LiveNote’s own model is trained to check notes against course outlines and to make graphs and equations.</p>
+          <button type="button" onClick={() => void change({ ollamaModel: LIVENOTE_MODEL })}>Use LiveNote’s model</button>
         </div>
       )}
       {error && <p className="notice error" role="alert">{error}</p>}
-      {provider === 'ollama' && model === LIVENOTE_MODEL && models && !models.some((m) => m.id === LIVENOTE_MODEL) && <DownloadModel />}
     </>
   )
 }
@@ -115,174 +101,79 @@ function Ai({ settings }: { settings: Settings }) {
     })
   }
 
+  const isClaude = settings.provider === 'claude'
   return (
     <>
       <Choice
-        name="provider" label="Use for AI tools" value={settings.provider} onChange={(provider) => void change({ provider })}
+        name="provider" label="Where the AI runs" value={settings.provider} onChange={(provider) => void change({ provider })}
         options={[
-          { value: 'ollama', label: 'Ollama', hint: 'Runs on this PC, unless you choose an online model or another computer.' },
-          { value: 'claude', label: 'Claude', hint: 'Online. Sends what you ask about to Anthropic, and your account is charged.' }
+          { value: 'ollama', label: 'On this PC (recommended)', hint: 'Free, private and works offline. Set it up once.' },
+          { value: 'claude', label: 'Online, with Claude', hint: 'More capable, but needs the internet and your own paid Anthropic account.' }
         ]}
       />
-      <p className="hint">LiveNote never changes provider by itself.</p>
-      <section>
-        <h3>Ollama</h3>
-        <form
-          className="with-button"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void change({ ollamaUrl: url }).then(() => setRefresh((n) => n + 1))
-          }}
-        >
-          <label className="field">
-            Address
-            <input value={url} onChange={(e) => setUrl(e.target.value)} spellCheck={false} />
-          </label>
-          <button disabled={url.trim() === settings.ollamaUrl}>Save</button>
-        </form>
-        <ModelSelect provider="ollama" settings={settings} refresh={refresh} />
-        <label className="field">
-          Context size (tokens)
-          <input
-            type="number" min={4096} max={1048576} step={1024} value={context} onChange={(e) => setContext(e.target.value)}
-            onBlur={() => void changeSettings({ ollamaContext: Number(context) })
-              .then(() => setContext(String(useStore.getState().settings!.ollamaContext)))
-              .catch((error) => toast(messageOf(error), { error: true }))}
-          />
-        </label>
-        <p className="hint">A larger context lets the AI use longer notes and outlines, but needs more memory and can be slower.</p>
-      </section>
-      <section>
-        <h3>Claude</h3>
-        <form className="with-button" onSubmit={(e) => { e.preventDefault(); void saveKey(key.trim()) }}>
-          <label className="field">
-            API key
-            <input
-              type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)}
-              placeholder={hasKey.data ? 'A key is saved' : 'Paste your Anthropic API key'}
-            />
-          </label>
-          <button disabled={!key.trim()}>Save</button>
-          {hasKey.data && <button type="button" className="danger-text" onClick={() => void saveKey('')}>Remove</button>}
-        </form>
-        <p className="hint">Your key is encrypted with Windows and stays on this PC. It’s only sent to Anthropic.</p>
-        {hasKey.data && <ModelSelect provider="claude" settings={settings} refresh={refresh} />}
-        <label className="check">
-          <input type="checkbox" checked={settings.claudeFallback} onChange={(e) => void change({ claudeFallback: e.target.checked })} />
-          If the chosen Claude model declines a request, let another Claude model answer
-        </label>
-      </section>
-    </>
-  )
-}
-
-const STAGES = ['Stage 1', 'Stage 2']
-
-function AddSubject({ close }: { close: () => void }) {
-  const [name, setName] = useState('')
-  const [stage, setStage] = useState('Stage 2')
-  const site = useLoad(() => api.listSaceSubjects(), [])
-  return (
-    <Modal
-      title="Add a subject" size="small" onClose={close}
-      footer={
+      {isClaude ? (
         <>
-          <button type="button" onClick={close}>Cancel</button>
-          <button
-            type="button" className="primary" disabled={!name.trim()}
-            onClick={() => void attempt(async () => {
-              await api.addSubject(name, stage)
-              await refreshSubjects()
-              close()
-            })}
-          >
-            Add subject
-          </button>
-        </>
-      }
-    >
-      <label className="field">
-        Subject
-        <input data-autofocus list="sace-subjects" value={name} onChange={(e) => setName(e.target.value)} placeholder="Such as Physics" />
-        <datalist id="sace-subjects">{site.data?.map((s) => <option key={s.slug} value={s.name} />)}</datalist>
-      </label>
-      {site.error && <p className="hint">The SACE subject list couldn’t be loaded, but you can still type a name.</p>}
-      <label className="field">
-        Stage
-        <select value={stage} onChange={(e) => setStage(e.target.value)}>
-          {STAGES.map((s) => <option key={s}>{s}</option>)}
-        </select>
-      </label>
-    </Modal>
-  )
-}
-
-function DownloadOutline({ subject, close }: { subject: Subject; close: () => void }) {
-  const site = useLoad(() => api.listSaceSubjects(), [])
-  const [picked, setPicked] = useState<string | null>(null)
-  const slug = picked ?? site.data?.find((s) => s.name.toLowerCase() === subject.name.toLowerCase())?.slug ?? ''
-  const outlines = useLoad(async () => (slug ? api.listSaceOutlines(slug) : []), [slug])
-  const [chosen, setChosen] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const options = (outlines.data ?? []).filter((o) => !o.stage || !subject.stage || o.stage === subject.stage)
-  const year = String(new Date().getFullYear())
-  const url = options.find((o) => o.url === chosen)?.url ?? (options.find((o) => o.title.includes(year)) ?? options[0])?.url
-  const outline = options.find((o) => o.url === url)
-
-  const download = async () => {
-    if (!outline) return
-    setBusy(true)
-    const done = await attempt(async () => {
-      await api.downloadOutline(subject.id, outline.title, outline.url)
-      await refreshSubjects()
-      return true
-    })
-    setBusy(false)
-    if (done) {
-      toast('Outline downloaded.')
-      close()
-    }
-  }
-
-  return (
-    <Modal
-      title={`Download an outline for ${subject.name}`} onClose={close}
-      footer={
-        <>
-          <button type="button" onClick={close}>Cancel</button>
-          <button type="button" className="primary" disabled={!outline || busy || outlines.loading} onClick={() => void download()}>
-            {busy ? 'Downloading…' : 'Download'}
-          </button>
-        </>
-      }
-    >
-      <label className="field">
-        Subject on the SACE website
-        <select data-autofocus value={slug} disabled={!site.data} onChange={(e) => { setPicked(e.target.value); setChosen(null) }}>
-          <option value="">{site.loading ? 'Loading…' : 'Choose a subject'}</option>
-          {site.data?.map((s) => <option key={s.slug} value={s.slug}>{s.name}</option>)}
-        </select>
-      </label>
-      {slug && outlines.loading && <p role="status">Looking for outlines…</p>}
-      {slug && !outlines.loading && options.length > 0 && (
-        <fieldset className="choices">
-          <legend>Outline</legend>
-          {options.map((o) => (
-            <label key={o.url} className="choice">
-              <input type="radio" name="outline" checked={o.url === url} onChange={() => setChosen(o.url)} />
-              <span>{o.title}</span>
+          <form className="with-button" onSubmit={(e) => { e.preventDefault(); void saveKey(key.trim()) }}>
+            <label className="field">
+              Claude API key
+              <input
+                type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)}
+                placeholder={hasKey.data ? 'A key is saved' : 'Paste your Anthropic API key'}
+              />
             </label>
-          ))}
-        </fieldset>
-      )}
-      {slug && !outlines.loading && !outlines.error && !options.length && (
-        <p className="notice">No {subject.stage} outlines were found. You can download one from the SACE website, then choose Import outline.</p>
-      )}
-      {(site.error || outlines.error) && (
-        <p className="notice error" role="alert">{site.error || outlines.error} You can also download the outline yourself, then choose Import outline.</p>
-      )}
-      <p className="hint">The outline is saved on this PC for your own study. Check that it’s the right one for the year you’re studying.</p>
-    </Modal>
+            <button disabled={!key.trim()}>Save</button>
+            {hasKey.data && <button type="button" className="danger-text" onClick={() => void saveKey('')}>Remove</button>}
+          </form>
+          <p className="hint">Your key is encrypted with Windows and stays on this PC. It’s only sent to Anthropic, along with what you ask about.</p>
+        </>
+      ) : <SetUpAi />}
+      <details className="advanced">
+        <summary>Advanced</summary>
+        <div className="stack">
+          <label className="check">
+            <input type="checkbox" checked={settings.showModels} onChange={(e) => void change({ showModels: e.target.checked })} />
+            Show the model menus next to the AI tools
+          </label>
+          {isClaude ? (
+            <>
+              {hasKey.data && <ModelSelect provider="claude" settings={settings} refresh={refresh} />}
+              <label className="check">
+                <input type="checkbox" checked={settings.claudeFallback} onChange={(e) => void change({ claudeFallback: e.target.checked })} />
+                If the chosen Claude model declines a request, let another Claude model answer
+              </label>
+            </>
+          ) : (
+            <>
+              <p className="hint">LiveNote uses a free program called Ollama to run AI on this PC. You can use another of its models, or Ollama on another computer.</p>
+              <ModelSelect provider="ollama" settings={settings} refresh={refresh} />
+              <form
+                className="with-button"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void change({ ollamaUrl: url }).then(() => setRefresh((n) => n + 1))
+                }}
+              >
+                <label className="field">
+                  Ollama address
+                  <input value={url} onChange={(e) => setUrl(e.target.value)} spellCheck={false} />
+                </label>
+                <button disabled={url.trim() === settings.ollamaUrl}>Save</button>
+              </form>
+              <label className="field">
+                Context size (tokens)
+                <input
+                  type="number" min={4096} max={1048576} step={1024} value={context} onChange={(e) => setContext(e.target.value)}
+                  onBlur={() => void changeSettings({ ollamaContext: Number(context) })
+                    .then(() => setContext(String(useStore.getState().settings!.ollamaContext)))
+                    .catch((error) => toast(messageOf(error), { error: true }))}
+                />
+              </label>
+              <p className="hint">A larger context lets the AI use longer notes and outlines, but needs more memory and can be slower.</p>
+            </>
+          )}
+        </div>
+      </details>
+    </>
   )
 }
 
@@ -333,7 +224,7 @@ function SubjectItem({ subject }: { subject: Subject }) {
         ))}
       </ul>
       <div className="button-row">
-        <button type="button" onClick={() => void openDialog((close) => <DownloadOutline subject={subject} close={close} />)}>Download outline</button>
+        <button type="button" onClick={() => findCourse({ name: subject.name, subject })}>Download outline</button>
         <button type="button" onClick={() => void importDocs('outline')}>Import outline</button>
         <button type="button" onClick={() => void importDocs('exam')}>Import past exams</button>
       </div>
@@ -341,16 +232,18 @@ function SubjectItem({ subject }: { subject: Subject }) {
   )
 }
 
-function Subjects() {
+function Subjects({ settings }: { settings: Settings }) {
   const subjects = useStore((s) => s.subjects)
   return (
     <>
-      <p>Add your subjects and their outlines, then right-click a notebook in the tree to choose its subject.</p>
-      <button type="button" className="primary fit" onClick={() => void openDialog((close) => <AddSubject close={close} />)}>Add a subject</button>
+      <PlaceFields region={settings.region} level={settings.level} onChange={(place) => void change(place)} />
+      {settings.level !== 'uni' && <p className="hint">Name a notebook after a subject, such as Physics, and LiveNote will offer to download its official course outline.</p>}
+      {settings.level === 'uni' && <p className="hint">Add each subject you’re taking, then import its outline so the AI knows what it covers.</p>}
+      <button type="button" className="primary fit" onClick={() => findCourse({ name: '' })}>Add a subject</button>
       {subjects.map((s) => <SubjectItem key={s.id} subject={s} />)}
       {subjects.length > 0 && (
         <p className="hint">
-          You can import PDF and Word (.docx) files, but not scanned pages. Many formulas in SACE outlines are pictures that LiveNote can’t read, so check those yourself.
+          You can import PDF and Word (.docx) files, but not scanned pages. Many formulas in course outlines are pictures that LiveNote can’t read, so check those yourself.
         </p>
       )}
     </>
@@ -512,7 +405,7 @@ function SettingsDialog({ initial, close }: { initial: SettingsTab; close: () =>
         <div className="settings-page stack">
           {tab === 'appearance' && <Appearance settings={settings!} />}
           {tab === 'ai' && <Ai settings={settings!} />}
-          {tab === 'subjects' && <Subjects />}
+          {tab === 'subjects' && <Subjects settings={settings!} />}
           {tab === 'transcription' && <Transcription settings={settings!} />}
           {tab === 'backups' && <Backups settings={settings!} />}
           {tab === 'updates' && <Updates />}
