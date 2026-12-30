@@ -181,6 +181,7 @@ progress { width: 100%; height: 8px; accent-color: var(--action); }
 .button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-weight: 600; }
 .field > * { font-weight: 400; }
+.field > label { font-weight: 600; }
 .small-field input { max-width: 120px; }
 .check { display: flex; align-items: flex-start; gap: 8px; }
 .with-button { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }

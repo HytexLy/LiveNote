@@ -82,6 +82,9 @@ export interface Settings {
   showModels: boolean
 }
 
+/** Someone who has signed in to LiveNote. */
+export interface Account { email: string; createdAt: number }
+
 export interface ModelInfo { id: string; label: string; online: boolean }
 export interface AiStatus {
   provider: Provider
