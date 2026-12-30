@@ -10,11 +10,11 @@ afterPack: build/afterPack.cjs
 files:
   - out/**
   - package.json
-  # Only the Windows x64 version of the speech engine is needed.
+  # Each installer only needs the Windows speech engine for its own processor (x64 or ARM64).
   - '!node_modules/onnxruntime-node/bin/napi-v6/{darwin,linux}/**'
-  - '!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**'
+  - '!node_modules/onnxruntime-node/bin/napi-v6/win32/!(${arch})/**'
   # The speech engine runs on the CPU, so the graphics card files aren't needed.
-  - '!node_modules/onnxruntime-node/bin/napi-v6/win32/x64/{DirectML,dxcompiler,dxil}.dll'
+  - '!node_modules/onnxruntime-node/bin/napi-v6/win32/*/{DirectML,dxcompiler,dxil}.dll'
   # These are only used when the speech engine is first downloaded, not when it runs.
   - '!node_modules/onnxruntime-node/{script,lib}/**'
   - '!node_modules/{adm-zip,global-agent}/**'
@@ -37,7 +37,7 @@ asarUnpack:
 win:
   target:
     - target: nsis
-      arch: [x64]
+      arch: [x64, arm64]
   icon: build/icon.ico
 # The installer is already compressed, so zipping it doesn't make it smaller.
 compression: maximum
@@ -45,7 +45,10 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
-  artifactName: Quillium-Setup-${version}.${ext}
+  # A separate, smaller installer for each processor. latest.yml lists both, and each install
+  # updates with the one that has its processor in the name.
+  buildUniversalInstaller: false
+  artifactName: Quillium-Setup-${version}-${arch}.${ext}
   # Uninstalling never deletes notes.
   deleteAppDataOnUninstall: false
   # Compresses the whole app as one block, which keeps the installer under 100 MB.

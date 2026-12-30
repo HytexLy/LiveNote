@@ -17,7 +17,7 @@ A Windows note-taking app for Australian students in Years 11 and 12 and at univ
 
 ## Install
 
-Build the installer using the steps below, then run `dist/Quillium-Setup-<version>.exe`. The installer isn't code-signed, so Windows may show a warning.
+Build the installers using the steps below, then run `dist/Quillium-Setup-<version>-x64.exe` (Intel and AMD PCs) or `dist/Quillium-Setup-<version>-arm64.exe` (Windows on ARM). The installer isn't code-signed, so Windows may show a warning.
 
 Quillium was called LiveNote. Installing it over LiveNote keeps your notes, settings and sign-in. They stay in the `LiveNote` folder in `%APPDATA%`, and backups keep going to `Documents\LiveNote Backups` if you already have that folder.
 
@@ -89,9 +89,9 @@ Updates only work if this repository is public, because Quillium doesn't sign in
 1. Increase `version` in `package.json` (for example, with `npm version patch --no-git-tag-version`).
 2. Run `npm run dist`. This only builds the files and doesn't publish anything.
 3. On GitHub, create a release with a tag that matches the version, such as `v1.1.1`.
-4. Upload `Quillium-Setup-<version>.exe` and `latest.yml` from `dist/`. Both must come from the same build.
+4. Upload `Quillium-Setup-<version>-x64.exe`, `Quillium-Setup-<version>-arm64.exe` and `latest.yml` from `dist/`. All three must come from the same build.
 5. Publish it as a normal release, not a draft or pre-release.
 
 Quillium updates from the newest release that has a `latest.yml` file, so releases without one are skipped. An update is only offered when that file's version is higher than the installed version.
 
-Instead of steps 2–4, you can run `npm run release` with a `GH_TOKEN` environment variable set to a GitHub token that can write to this repository. It builds the app and uploads both files to a draft release tagged `v<version>`, which you then publish.
+Instead of steps 2–4, you can run `npm run release` with a `GH_TOKEN` environment variable set to a GitHub token that can write to this repository. It builds the app and uploads them to a draft release tagged `v<version>`, which you then publish.
