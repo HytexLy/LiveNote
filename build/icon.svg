@@ -1,8 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
   <rect x="16" y="16" width="480" height="480" rx="100" fill="#0f5c5e"/>
-  <!-- highlighter stroke the quill has just written -->
-  <path d="M150 401 L408 387 L411 431 L153 445 Z" fill="#ffe45c"/>
-  <g transform="rotate(42 256 256)">
+  <g transform="translate(-18 0) rotate(42 256 256)">
     <!-- long curved vane, with a split on each side -->
     <path fill="#fff" d="M290 8
       C330 78 340 150 326 218
