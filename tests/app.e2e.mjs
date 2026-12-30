@@ -70,7 +70,7 @@ const asBlock = (graph) => '```graph\n' + JSON.stringify(graph) + '\n```'
 const requests = []
 let chatReply = ''
 let inOutline = false
-/** Whether the pretend server has Quillium's own model. */
+/** Whether the pretend server has LiveNote's own model. */
 let installed = false
 const jsonReply = (schema) => {
   if (schema.properties.graph) {
@@ -219,7 +219,7 @@ async function step(name, run) {
 const steps = async () => {
   await step('starts without a login and with a strict content policy', async () => {
     await open()
-    await page.getByRole('heading', { name: 'Welcome to Quillium' }).waitFor()
+    await page.getByRole('heading', { name: 'Welcome to LiveNote' }).waitFor()
     await shot('01-welcome')
     const response = await page.evaluate(async () => (await fetch('/index.html')).headers.get('content-security-policy'))
     assert.match(response, /default-src 'none'/)
@@ -245,7 +245,7 @@ const steps = async () => {
     await button('Skip for now').waitFor()
     await shot('01-welcome-ai')
     await button('Set up the AI').click()
-    await page.getByText('downloading Quillium’s study model (40%)').waitFor()
+    await page.getByText('downloading LiveNote’s study model (40%)').waitFor()
     await shot('01-welcome-progress')
     // Notes can be taken while it downloads.
     await button('Start taking notes').click()

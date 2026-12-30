@@ -603,7 +603,7 @@ export class Tasks {
     const subject = this.subjectFor(noteId)
     const room = (await this.ai.inputLimit()) - selection.length - PROMPT_ROOM
     const hasOutline = !!subject?.docs.some((d) => d.kind === 'outline')
-    // Quillium's own model learned these instructions with the SACE, so they stay the same for SACE students.
+    // LiveNote's own model learned these instructions with the SACE, so they stay the same for SACE students.
     const course = certificateOf(this.place()) === 'SACE' ? 'SACE' : 'Course ("sace")'
     const { chunks, complete } = this.store().findChunks(subject?.id ?? null, 'outline', selection, Math.min(OUTLINE_LIMIT, room))
     const system = join(

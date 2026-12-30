@@ -97,10 +97,10 @@ interface Options {
   wait?: number
 }
 
-/** Gets everything the local AI needs: the program that runs it, then Quillium's model. Skips what's already there. */
+/** Gets everything the local AI needs: the program that runs it, then LiveNote's model. Skips what's already there. */
 export async function setUpLocalAi({ pc, isRunning, downloadModel, onProgress, signal, wait = 1000 }: Options): Promise<void> {
   if (!(await isRunning())) {
-    if (!pc.isWindows) throw new Error('Quillium can only set up its AI on Windows. Install and open Ollama yourself, then try again.')
+    if (!pc.isWindows) throw new Error('LiveNote can only set up its AI on Windows. Install and open Ollama yourself, then try again.')
     if (!pc.isInstalled()) {
       onProgress({ step: 'program', percent: null })
       const installer = await pc.download((percent) => onProgress({ step: 'program', percent }), signal)

@@ -5,7 +5,7 @@ const STEPS = {
   program: 'Step 1 of 2: downloading the AI program',
   installing: 'Step 1 of 2: installing the AI program. Windows may show a small window…',
   starting: 'Starting the AI…',
-  model: 'Step 2 of 2: downloading Quillium’s study model'
+  model: 'Step 2 of 2: downloading LiveNote’s study model'
 }
 
 /** One button that gets the AI ready on this PC, then shows how far it has got. */
