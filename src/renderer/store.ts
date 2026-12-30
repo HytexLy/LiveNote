@@ -208,7 +208,7 @@ export function setTitle(id: string, title: string): void {
 
 export const UNTITLED: Record<NodeKind, string> = { notebook: 'New notebook', topic: 'New topic', note: 'Untitled note' }
 
-/** Gets LiveNote’s own AI ready on this PC, then uses it. */
+/** Gets Quillium’s own AI ready on this PC, then uses it. */
 export async function setUpAi(): Promise<void> {
   set({ modelDownload: { percent: null } })
   const settings = await attempt(() => api.setUpAi())

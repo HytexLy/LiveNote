@@ -51,7 +51,7 @@ function Appearance({ settings }: { settings: Settings }) {
   )
 }
 
-export const modelLabel = (m: ModelInfo) => (m.id === LIVENOTE_MODEL ? 'LiveNote' : m.label) + (m.online ? ' (online)' : '')
+export const modelLabel = (m: ModelInfo) => (m.id === LIVENOTE_MODEL ? 'Quillium' : m.label) + (m.online ? ' (online)' : '')
 
 function ModelSelect({ provider, settings, refresh }: { provider: 'ollama' | 'claude'; settings: Settings; refresh: number }) {
   const { data: models, error, loading, reload } = useLoad(() => api.models(provider), [settings.ollamaUrl, settings.ollamaModel, refresh])
@@ -74,8 +74,8 @@ function ModelSelect({ provider, settings, refresh }: { provider: 'ollama' | 'cl
       </div>
       {provider === 'ollama' && model !== LIVENOTE_MODEL && (
         <div className="model-offer">
-          <p className="hint">LiveNote’s own model is trained to check notes against course outlines and to make graphs and equations.</p>
-          <button type="button" onClick={() => void change({ ollamaModel: LIVENOTE_MODEL })}>Use LiveNote’s model</button>
+          <p className="hint">Quillium’s own model is trained to check notes against course outlines and to make graphs and equations.</p>
+          <button type="button" onClick={() => void change({ ollamaModel: LIVENOTE_MODEL })}>Use Quillium’s model</button>
         </div>
       )}
       {error && <p className="notice error" role="alert">{error}</p>}
@@ -144,7 +144,7 @@ function Ai({ settings }: { settings: Settings }) {
             </>
           ) : (
             <>
-              <p className="hint">LiveNote uses a free program called Ollama to run AI on this PC. You can use another of its models, or Ollama on another computer.</p>
+              <p className="hint">Quillium uses a free program called Ollama to run AI on this PC. You can use another of its models, or Ollama on another computer.</p>
               <ModelSelect provider="ollama" settings={settings} refresh={refresh} />
               <form
                 className="with-button"
@@ -237,13 +237,13 @@ function Subjects({ settings }: { settings: Settings }) {
   return (
     <>
       <PlaceFields region={settings.region} level={settings.level} onChange={(place) => void change(place)} />
-      {settings.level !== 'uni' && <p className="hint">Name a notebook after a subject, such as Physics, and LiveNote will offer to download its official course outline.</p>}
+      {settings.level !== 'uni' && <p className="hint">Name a notebook after a subject, such as Physics, and Quillium will offer to download its official course outline.</p>}
       {settings.level === 'uni' && <p className="hint">Add each subject you’re taking, then import its outline so the AI knows what it covers.</p>}
       <button type="button" className="primary fit" onClick={() => findCourse({ name: '' })}>Add a subject</button>
       {subjects.map((s) => <SubjectItem key={s.id} subject={s} />)}
       {subjects.length > 0 && (
         <p className="hint">
-          You can import PDF and Word (.docx) files, but not scanned pages. Many formulas in course outlines are pictures that LiveNote can’t read, so check those yourself.
+          You can import PDF and Word (.docx) files, but not scanned pages. Many formulas in course outlines are pictures that Quillium can’t read, so check those yourself.
         </p>
       )}
     </>

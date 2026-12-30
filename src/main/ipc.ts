@@ -94,7 +94,7 @@ export function createServices(ctx: Context) {
     level: '',
     showModels: false
   }
-  // Everyone who set up a subject before LiveNote asked where they live used the SACE.
+  // Everyone who set up a subject before Quillium asked where they live used the SACE.
   if (store.getSettings().region === undefined && store.subjects().length) {
     store.setSettings({ region: 'SA', level: store.subjects().some((s) => s.stage === 'Stage 2') ? 'year12' : 'year11' })
   }
@@ -277,7 +277,7 @@ export function createServices(ctx: Context) {
     aiStatus: () => ai.status(),
     models: (provider: Provider) => ai.models(provider),
     cancelAi: (requestId: string) => ai.cancel(requestId),
-    /** Gets LiveNote’s own AI ready on this PC and switches to it. */
+    /** Gets Quillium’s own AI ready on this PC and switches to it. */
     setUpAi: async (): Promise<Settings> => {
       try {
         await ai.setUp(LIVENOTE_MODEL, thisPc, (download) => ctx.emit({ type: 'model-download', download }))

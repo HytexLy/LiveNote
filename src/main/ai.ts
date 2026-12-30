@@ -148,7 +148,7 @@ export class Ai {
       const online = base.online || (s.provider === 'ollama' && isCloudModel({ name: model }))
       const missing = s.provider === 'ollama' && /doesn’t have this model/.test((error as Error).message)
       const message = (error as Error).message
-      // LiveNote's own AI can be set up with one button, so students don't need to know about Ollama.
+      // Quillium's own AI can be set up with one button, so students don't need to know about Ollama.
       const canSetUp = s.provider === 'ollama' && model === LIVENOTE_MODEL && isLocalHost(s.ollamaUrl) &&
         (missing || /^Couldn’t connect/.test(message))
       if (canSetUp) return { ...base, online, missing, canSetUp, message: 'The AI isn’t ready on this PC yet.' }
