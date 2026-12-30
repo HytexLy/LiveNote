@@ -3,6 +3,7 @@ import https from 'node:https'
 import Anthropic from '@anthropic-ai/sdk'
 import type { AiStatus, ChatTurn, ModelDownload, ModelInfo, Provider, Settings } from '../shared/types'
 import { LIVENOTE_MODEL } from '../shared/types'
+import { setUpLocalAi, type Pc } from './localAi'
 
 export type Schema = Record<string, any>
 
@@ -72,7 +73,7 @@ export function matchesSchema(schema: Schema, value: unknown): boolean {
 export class Ai {
   private running = new Map<string, AbortController>()
   private claudeModels = new Map<string, Anthropic.ModelInfo>()
-  private pulling: AbortController | null = null
+  private settingUp: AbortController | null = null
 
   constructor(private settings: () => Settings, private apiKey: () => Promise<string | null>) {}
 
@@ -146,8 +147,12 @@ export class Ai {
     } catch (error) {
       const online = base.online || (s.provider === 'ollama' && isCloudModel({ name: model }))
       const missing = s.provider === 'ollama' && /doesn’t have this model/.test((error as Error).message)
-      if (missing && model === LIVENOTE_MODEL) return { ...base, online, missing, message: 'LiveNote’s model isn’t downloaded yet.' }
-      return { ...base, online, missing, message: (error as Error).message }
+      const message = (error as Error).message
+      // LiveNote's own AI can be set up with one button, so students don't need to know about Ollama.
+      const canSetUp = s.provider === 'ollama' && model === LIVENOTE_MODEL && isLocalHost(s.ollamaUrl) &&
+        (missing || /^Couldn’t connect/.test(message))
+      if (canSetUp) return { ...base, online, missing, canSetUp, message: 'The AI isn’t ready on this PC yet.' }
+      return { ...base, online, missing, message }
     }
   }
 
@@ -252,44 +257,62 @@ export class Ai {
     }
   }
 
-  /** Downloads an Ollama model, reporting how far it has got. */
-  async downloadModel(model: string, onProgress: (download: ModelDownload) => void): Promise<void> {
-    if (this.pulling) throw new Error('A model is already downloading.')
-    const pulling = (this.pulling = new AbortController())
+  private async isRunning(): Promise<boolean> {
     try {
-      const response = await this.ollama('POST', '/api/pull', { model, stream: true }, pulling.signal)
-      // Each file reports its own size, so add them up.
-      const files = new Map<string, { total: number; completed: number }>()
-      let finished = false
-      let waiting = ''
-      const read = (line: string) => {
-        if (!line.trim()) return
-        const part = JSON.parse(line)
-        if (part.error) throw new Error(`Ollama couldn’t download the model: ${part.error}`)
-        if (part.status === 'success') finished = true
-        if (part.digest && part.total) files.set(part.digest, { total: part.total, completed: part.completed ?? 0 })
-        const sizes = [...files.values()]
-        const total = sizes.reduce((sum, f) => sum + f.total, 0)
-        onProgress({ percent: total ? Math.floor((100 * sizes.reduce((sum, f) => sum + f.completed, 0)) / total) : null })
-      }
-      response.setEncoding('utf8')
-      for await (const piece of response) {
-        const lines = (waiting + piece).split('\n')
-        waiting = lines.pop()!
-        lines.forEach(read)
-      }
-      read(waiting)
-      if (!finished) throw new Error('The download stopped before it finished. Try again.')
-    } catch (error) {
-      if (pulling.signal.aborted) throw new Error('The download was cancelled.')
-      throw error
-    } finally {
-      this.pulling = null
+      await this.ollamaJson('GET', '/api/tags')
+      return true
+    } catch {
+      return false
     }
   }
 
-  cancelDownload(): void {
-    this.pulling?.abort()
+  /** Installs and starts Ollama if it's needed, then downloads a model. */
+  async setUp(model: string, pc: Pc, onProgress: (download: ModelDownload) => void): Promise<void> {
+    if (this.settingUp) throw new Error('The AI is already being set up.')
+    const { signal } = (this.settingUp = new AbortController())
+    try {
+      await setUpLocalAi({
+        pc, onProgress, signal,
+        isRunning: () => this.isRunning(),
+        downloadModel: (report) => this.downloadModel(model, report, signal)
+      })
+    } catch (error) {
+      if (signal.aborted) throw new Error('Setup was cancelled.')
+      throw error
+    } finally {
+      this.settingUp = null
+    }
+  }
+
+  /** Downloads an Ollama model, reporting how far it has got. */
+  private async downloadModel(model: string, onProgress: (download: ModelDownload) => void, signal: AbortSignal): Promise<void> {
+    const response = await this.ollama('POST', '/api/pull', { model, stream: true }, signal)
+    // Each file reports its own size, so add them up.
+    const files = new Map<string, { total: number; completed: number }>()
+    let finished = false
+    let waiting = ''
+    const read = (line: string) => {
+      if (!line.trim()) return
+      const part = JSON.parse(line)
+      if (part.error) throw new Error(`Ollama couldn’t download the model: ${part.error}`)
+      if (part.status === 'success') finished = true
+      if (part.digest && part.total) files.set(part.digest, { total: part.total, completed: part.completed ?? 0 })
+      const sizes = [...files.values()]
+      const total = sizes.reduce((sum, f) => sum + f.total, 0)
+      onProgress({ percent: total ? Math.floor((100 * sizes.reduce((sum, f) => sum + f.completed, 0)) / total) : null })
+    }
+    response.setEncoding('utf8')
+    for await (const piece of response) {
+      const lines = (waiting + piece).split('\n')
+      waiting = lines.pop()!
+      lines.forEach(read)
+    }
+    read(waiting)
+    if (!finished) throw new Error('The download stopped before it finished. Try again.')
+  }
+
+  cancelSetUp(): void {
+    this.settingUp?.abort()
   }
 
   private async askOllama(request: AiRequest, signal: AbortSignal): Promise<AiReply> {

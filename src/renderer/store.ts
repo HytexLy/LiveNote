@@ -208,13 +208,13 @@ export function setTitle(id: string, title: string): void {
 
 export const UNTITLED: Record<NodeKind, string> = { notebook: 'New notebook', topic: 'New topic', note: 'Untitled note' }
 
-/** Downloads LiveNote’s own model, then uses it. */
-export async function downloadModel(): Promise<void> {
+/** Gets LiveNote’s own AI ready on this PC, then uses it. */
+export async function setUpAi(): Promise<void> {
   set({ modelDownload: { percent: null } })
-  const settings = await attempt(() => api.downloadModel())
+  const settings = await attempt(() => api.setUpAi())
   if (!settings) return
   set({ settings })
-  toast('LiveNote’s model is ready to use.')
+  toast('Your study AI is ready.')
   await attempt(refreshAi)
 }
 

@@ -1,3 +1,5 @@
+import type { Level, Region } from './regions'
+
 export type NodeKind = 'notebook' | 'topic' | 'note'
 
 export interface TreeNode {
@@ -53,8 +55,10 @@ export interface SubjectDoc {
   unreadable: number
 }
 export interface Subject { id: string; name: string; stage: string; docs: SubjectDoc[] }
-export interface SaceSubjectLink { slug: string; name: string }
-export interface SaceOutlineLink { title: string; url: string; stage: string }
+export interface CourseLink { id: string; name: string }
+/** The stage is empty if one document covers both years. */
+export interface OutlineLink { title: string; url: string; stage: string }
+export interface CourseOutlines { page: string; outlines: OutlineLink[] }
 
 export interface Chunk { id: number; docName: string; heading: string; text: string }
 
@@ -71,6 +75,11 @@ export interface Settings {
   whisperModel: 'small' | 'base'
   backupDir: string
   micId: string
+  /** Empty until the student answers the first-launch questions. */
+  region: Region | ''
+  level: Level | ''
+  /** Shows the provider and model menus next to the AI tools. */
+  showModels: boolean
 }
 
 /** Someone who has signed in to LiveNote. */
@@ -86,14 +95,16 @@ export interface AiStatus {
   ready: boolean
   /** The chosen Ollama model isn’t downloaded. */
   missing?: boolean
+  /** LiveNote can get this AI ready by itself. */
+  canSetUp?: boolean
   message?: string
 }
 
 /** LiveNote’s own Ollama model, fine-tuned for SACE notes, graphs and equations. */
 export const LIVENOTE_MODEL = 'hytexly/note-1.0:latest'
 
-/** How far a model download has got, or null for percent while Ollama is getting ready. */
-export interface ModelDownload { percent: number | null }
+/** How far setting up the AI has got. Percent is null when it isn't known. */
+export interface ModelDownload { percent: number | null; step?: 'program' | 'installing' | 'starting' | 'model' }
 
 export interface ChatTurn { role: 'user' | 'assistant'; content: string }
 

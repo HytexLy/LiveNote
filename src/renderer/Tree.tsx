@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import type { NodeKind, TreeNode } from '../shared/types'
 import { api } from './api'
 import { flushSaves } from './autosave'
-import { openSettings } from './Settings'
+import { chooseCourse, offerCourse } from './Courses'
 import {
   attempt, get, openDialog, openNote, parentsOf, recall, refreshTree, remember, toast, UNTITLED, useStore, type MenuItem
 } from './store'
@@ -47,6 +47,7 @@ async function rename(node: TreeNode, title: string): Promise<void> {
     await flushSaves()
     await api.renameNode(node.id, title.trim())
     await refreshTree()
+    if (node.kind === 'notebook') offerCourse({ ...node, title: title.trim() })
   })
 }
 
@@ -114,41 +115,6 @@ function MoveDialog({ node, close }: { node: TreeNode; close: (parentId?: string
   )
 }
 
-function SubjectDialog({ node, close }: { node: TreeNode; close: () => void }) {
-  const subjects = useStore((s) => s.subjects)
-  const [id, setId] = useState(node.subjectId ?? '')
-  return (
-    <Modal
-      title="SACE subject" size="small" onClose={close}
-      footer={
-        <>
-          <button type="button" onClick={close}>Cancel</button>
-          <button
-            type="button" className="primary"
-            onClick={() => void attempt(async () => {
-              await api.setNotebookSubject(node.id, id || null)
-              await refreshTree()
-              close()
-            })}
-          >
-            Save
-          </button>
-        </>
-      }
-    >
-      <label className="field">
-        Subject for “{nameOf(node)}”
-        <select data-autofocus value={id} onChange={(e) => setId(e.target.value)}>
-          <option value="">No subject</option>
-          {subjects.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.stage})</option>)}
-        </select>
-      </label>
-      <p className="hint">The AI uses this subject’s outline to check notes, write practice questions and mark answers.</p>
-      <button type="button" className="quiet" onClick={() => { close(); openSettings('subjects') }}>Add or change subjects</button>
-    </Modal>
-  )
-}
-
 function menuFor(node: TreeNode): MenuItem[] {
   return [
     ...(node.kind === 'note' ? [] : [
@@ -158,7 +124,7 @@ function menuFor(node: TreeNode): MenuItem[] {
     ]),
     { label: 'Rename', run: () => useTree.setState({ renaming: node.id }) },
     node.kind === 'notebook'
-      ? { label: 'SACE subject…', run: () => void openDialog((close) => <SubjectDialog node={node} close={close} />) }
+      ? { label: 'Choose course…', run: () => chooseCourse(node) }
       : {
           label: 'Move to…',
           run: () => void openDialog<string>((close) => <MoveDialog node={node} close={close} />)

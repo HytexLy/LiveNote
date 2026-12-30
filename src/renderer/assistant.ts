@@ -130,7 +130,7 @@ export async function summariseReply(noteId: string, reply: ChatEntry): Promise<
   }, true)
 }
 
-/** Checks the selected text for accuracy and against the SACE outline. */
+/** Checks the selected text for accuracy and against the course’s outline. */
 export async function check(noteId: string): Promise<void> {
   const { editor } = get()
   if (!editor || isBusy(noteId)) return

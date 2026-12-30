@@ -4,25 +4,26 @@ import { CircleCheck, CircleHelp, CircleX, Send, Settings2, Square, Trash2 } fro
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { findNodes } from '../shared/noteText'
 import type { ClaimCheck, DocNode, Provider, ValidityResult } from '../shared/types'
-import { LIVENOTE_MODEL } from '../shared/types'
 import { api } from './api'
 import { ask, check, LABELS, stop, summariseReply } from './assistant'
 import { MarkdownView } from './DocView'
 import { findOnce, insertDoc, replaceProblem, replaceRange } from './editor/apply'
 import { graphProblem, markdownToDoc } from './markdown'
-import { DownloadModel, modelLabel, openSettings } from './Settings'
+import { chooseCourse } from './Courses'
+import { modelLabel, openSettings } from './Settings'
+import { SetUpAi } from './SetUpAi'
 import { isLong } from './summary'
-import { attempt, changeSettings, get, recall, remember, toast, updateChat, useStore, type ChatEntry } from './store'
+import { attempt, changeSettings, get, notebookOf, recall, remember, toast, updateChat, useStore, type ChatEntry } from './store'
 import { IconButton, useLoad } from './ui'
 
-/** Shows which AI is in use and lets the user switch. */
-export function ModelPicker() {
+/** Lets the user switch AI. Hidden unless it's turned on in Settings. */
+function ModelMenus() {
   const { settings, ai } = useStore()
   const provider = settings!.provider
   const model = provider === 'claude' ? settings!.claudeModel : settings!.ollamaModel
   const { data: models, error } = useLoad(() => api.models(provider), [provider, settings!.ollamaUrl, ai?.ready])
   return (
-    <div className="model-picker">
+    <>
       <select
         aria-label="AI provider" value={provider}
         onChange={(e) => void attempt(() => changeSettings({ provider: e.target.value as Provider }))}
@@ -38,15 +39,25 @@ export function ModelPicker() {
         {model && !models?.some((m) => m.id === model) && <option value={model}>{model}</option>}
         {models?.map((m) => <option key={m.id} value={m.id}>{modelLabel(m)}</option>)}
       </select>
-      <IconButton label="AI settings" onClick={() => openSettings('ai')}><Settings2 size={16} /></IconButton>
-      <p className="hint">
-        {ai?.online
+      {error && !ai?.message && <p className="notice error" role="alert">{error}</p>}
+    </>
+  )
+}
+
+/** Says whether the AI is ready and where it runs. */
+export function AiStatusBar() {
+  const { settings, ai, modelDownload } = useStore()
+  return (
+    <div className="model-picker">
+      {settings!.showModels && <ModelMenus />}
+      <p className="hint grow">
+        {!ai ? 'Checking the AI…' : ai.online
           ? 'Online: what you ask about is sent over the internet.'
           : 'Runs on this PC. Nothing is sent online.'}
-        {ai?.ready && !ai.vision && ' This model can’t see images.'}
+        {ai?.ready && !ai.vision && ' It can’t see images.'}
       </p>
-      {(ai?.message || error) && <p className="notice error" role="alert">{ai?.message || error}</p>}
-      {ai?.missing && ai.model === LIVENOTE_MODEL && <DownloadModel />}
+      <IconButton label="AI settings" onClick={() => openSettings('ai')}><Settings2 size={16} /></IconButton>
+      {ai?.canSetUp || modelDownload ? <SetUpAi /> : ai?.message && <p className="notice error" role="alert">{ai.message}</p>}
     </div>
   )
 }
@@ -130,7 +141,7 @@ function Claim({ claim, result, entry }: { claim: ClaimCheck; result: ValidityRe
       <MarkdownView text={claim.accuracyReason} />
       {result.hasOutline && (
         <>
-          <p className="verdict sace">SACE: {sace}</p>
+          <p className="verdict sace">Your course: {sace}</p>
           <MarkdownView text={claim.saceReason} />
           {claim.source && (
             <details>
@@ -163,11 +174,15 @@ function Claim({ claim, result, entry }: { claim: ClaimCheck; result: ValidityRe
 }
 
 function Validity({ result, entry }: { result: ValidityResult; entry: ChatEntry }) {
+  const notebook = useStore((s) => (s.noteId ? notebookOf(s.noteId, s.tree) : undefined))
   if (!result.claims.length) return <p>There were no factual claims to check.</p>
   return (
     <>
       {!result.subjectName ? (
-        <p className="notice">Only accuracy was checked. To check against the SACE, right-click this notebook and choose its SACE subject.</p>
+        <p className="notice">
+          Only accuracy was checked, as this notebook isn’t linked to a course.{' '}
+          {notebook && <button type="button" className="link" onClick={() => chooseCourse(notebook)}>Choose a course</button>}
+        </p>
       ) : !result.hasOutline ? (
         <p className="notice">
           Only accuracy was checked, as {result.subjectName} doesn’t have an outline yet.{' '}
@@ -300,7 +315,7 @@ export function AiPanel({ noteId }: { noteId: string }) {
 
   return (
     <div className="ai-panel">
-      <ModelPicker />
+      <AiStatusBar />
       <div
         className="chat" ref={log} tabIndex={0} role="log" aria-label="AI chat"
         onScroll={(e) => {

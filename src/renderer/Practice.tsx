@@ -1,11 +1,12 @@
 import { FileQuestion, Layers, ListChecks, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { GenerateRequest, PracticeKind, PracticeSummary, TreeNode } from '../shared/types'
-import { ModelPicker } from './AiPanel'
+import { AiStatusBar } from './AiPanel'
 import { api } from './api'
 import { cancelSave, flushSaves } from './autosave'
 import { markdownToDoc } from './markdown'
 import { CardSession, SetSession } from './PracticeSession'
+import { chooseCourse } from './Courses'
 import { openSettings } from './Settings'
 import { attempt, get, messageOf, notebookOf, openDialog, openNote, refreshTree, set, toast, UNTITLED, useStore } from './store'
 import { addNode } from './Tree'
@@ -50,7 +51,8 @@ function Sources({ notebook, tree, chosen, onChange }: {
 
 function CreateDialog({ notebook, close }: { notebook: TreeNode; close: (setId?: string) => void }) {
   const { tree, subjects, ai } = useStore()
-  const subject = subjects.find((s) => s.id === notebook.subjectId)
+  // A course can be chosen while this is open.
+  const subject = subjects.find((s) => s.id === (tree.find((n) => n.id === notebook.id) ?? notebook).subjectId)
   const hasExams = !!subject?.docs.some((d) => d.kind === 'exam')
   const [kind, setKind] = useState<GenerateRequest['kind']>('flashcards')
   const [count, setCount] = useState('15')
@@ -158,9 +160,12 @@ function CreateDialog({ notebook, close }: { notebook: TreeNode; close: (setId?:
             </p>
           </>
         ) : (
-          <p className="notice">This notebook isn’t linked to a SACE subject, so only your notes will be used. To link one, right-click the notebook in the tree.</p>
+          <p className="notice">
+            Only your notes will be used, as this notebook isn’t linked to a course.{' '}
+            <button type="button" className="link" onClick={() => chooseCourse(notebook)}>Choose a course</button>
+          </p>
         )}
-        <div><ModelPicker /></div>
+        <div><AiStatusBar /></div>
       </fieldset>
       {error && <p className="notice error" role="alert">{error}</p>}
     </Modal>

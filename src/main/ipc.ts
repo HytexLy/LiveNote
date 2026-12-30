@@ -11,7 +11,9 @@ import { ACCOUNT_SERVER, Accounts } from './account'
 import { Ai } from './ai'
 import { dailyBackup, listBackups, manualBackup, restoreBackup } from './backup'
 import { Store } from './db'
-import { downloadOutline, importFile, listSaceOutlines, listSaceSubjects } from './sace'
+import { downloadCourseOutline, listCourses, listOutlines } from './courses'
+import { thisPc } from './localAi'
+import { importFile } from './sace'
 import { Tasks } from './tasks'
 import { Transcriber } from './transcriber'
 import type { createUpdater } from './updater'
@@ -85,7 +87,14 @@ export function createServices(ctx: Context) {
     claudeFallback: true,
     whisperModel: 'small',
     backupDir: ctx.defaultBackupDir,
-    micId: ''
+    micId: '',
+    region: '',
+    level: '',
+    showModels: false
+  }
+  // Everyone who set up a subject before LiveNote asked where they live used the SACE.
+  if (store.getSettings().region === undefined && store.subjects().length) {
+    store.setSettings({ region: 'SA', level: store.subjects().some((s) => s.stage === 'Stage 2') ? 'year12' : 'year11' })
   }
   const settings = (): Settings => ({ ...defaults, ...store.getSettings() })
   const applyTheme = () => {
@@ -101,8 +110,14 @@ export function createServices(ctx: Context) {
     }
   }
 
+  const region = (): Region => {
+    const { region: chosen } = settings()
+    if (!chosen) throw new Error('Choose where you study in Settings > Courses first.')
+    return chosen
+  }
+
   const ai = new Ai(settings, apiKey)
-  const tasks = new Tasks(() => store, ai, (requestId, text) => ctx.emit({ type: 'ai-delta', requestId, text }))
+  const tasks = new Tasks(() => store, ai, (requestId, text) => ctx.emit({ type: 'ai-delta', requestId, text }), settings)
   const transcriber = new Transcriber(
     () => settings().whisperModel,
     join(ctx.dataDir, 'models'),
@@ -145,6 +160,8 @@ export function createServices(ctx: Context) {
       for (const [key, value] of Object.entries(change)) {
         if (key in defaults && typeof value === typeof defaults[key as keyof Settings]) clean[key] = value
       }
+      if ('region' in clean && !REGION_IDS.includes(clean.region as Region)) throw new Error('Choose a state or territory from the list.')
+      if ('level' in clean && !LEVEL_IDS.some((level) => level === clean.level)) throw new Error('Choose a year from the list.')
       if (typeof clean.ollamaUrl === 'string') {
         clean.ollamaUrl = clean.ollamaUrl.trim()
         if (!/^https?:\/\/[^\s/]/.test(clean.ollamaUrl as string) || !URL.canParse(clean.ollamaUrl as string)) {
@@ -232,10 +249,10 @@ export function createServices(ctx: Context) {
     },
     deleteSubject: (id: string) => store.deleteSubject(id),
     deleteDoc: (id: string) => store.deleteDoc(id),
-    listSaceSubjects: () => listSaceSubjects(),
-    listSaceOutlines: (slug: string) => listSaceOutlines(slug),
+    listCourses: () => listCourses(region()),
+    listOutlines: (courseId: string, stage: string) => listOutlines(region(), courseId, stage, teachingYear()),
     downloadOutline: async (subjectId: string, title: string, url: string) =>
-      store.addDoc(subjectId, 'outline', title, url, await downloadOutline(url)),
+      store.addDoc(subjectId, 'outline', title, url, await downloadCourseOutline(region(), url)),
     importDocs: async (subjectId: string, kind: 'outline' | 'exam'): Promise<string[]> => {
       const files = await openDialog({
         title: kind === 'outline' ? 'Import an outline' : 'Import past exams',
@@ -258,17 +275,17 @@ export function createServices(ctx: Context) {
     aiStatus: () => ai.status(),
     models: (provider: Provider) => ai.models(provider),
     cancelAi: (requestId: string) => ai.cancel(requestId),
-    /** Downloads LiveNote’s own model and switches to it. */
-    downloadModel: async (): Promise<Settings> => {
+    /** Gets LiveNote’s own AI ready on this PC and switches to it. */
+    setUpAi: async (): Promise<Settings> => {
       try {
-        await ai.downloadModel(LIVENOTE_MODEL, (download) => ctx.emit({ type: 'model-download', download }))
+        await ai.setUp(LIVENOTE_MODEL, thisPc, (download) => ctx.emit({ type: 'model-download', download }))
       } finally {
         ctx.emit({ type: 'model-download', download: null })
       }
-      store.setSettings({ ollamaModel: LIVENOTE_MODEL })
+      store.setSettings({ provider: 'ollama', ollamaModel: LIVENOTE_MODEL })
       return settings()
     },
-    cancelDownload: () => ai.cancelDownload(),
+    cancelSetUp: () => ai.cancelSetUp(),
     chat: (request: ChatRequest) => tasks.chat(request),
     summariseReply: (requestId: string, text: string) => tasks.summariseReply(requestId, text),
     checkValidity: (requestId: string, noteId: string, selection: string) => tasks.checkValidity(requestId, noteId, selection),

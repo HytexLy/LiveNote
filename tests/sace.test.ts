@@ -34,7 +34,7 @@ test('finds subjects and outlines on SACE pages', () => {
   expect(links).toEqual([
     { title: 'Stage 2 Physics Subject Outline', url: 'https://www.sace.sa.edu.au/documents/1/Physics.docx?a=1&b=2', stage: 'Stage 2' }
   ])
-  expect(() => siteUrl('https://example.com/x')).toThrow('SACE website')
+  expect(() => siteUrl('https://example.com/x')).toThrow('official website')
   expect(decode('a&nbsp;<i>b</i> &#x41;')).toBe('a b A')
 })
 

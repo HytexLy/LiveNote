@@ -145,10 +145,10 @@ describe('AI tools with Ollama', () => {
     settings = {
       theme: 'system', provider: 'ollama', ollamaUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
       ollamaModel: 'test:latest', ollamaContext: 16384, claudeModel: 'claude-opus-5-5', claudeFallback: true,
-      whisperModel: 'small', backupDir: '', micId: ''
+      whisperModel: 'small', backupDir: '', micId: '', region: 'SA', level: 'year12', showModels: false
     }
     ai = new Ai(() => settings, async () => null)
-    tasks = new Tasks(() => store, ai, (_id, text) => (streamed += text))
+    tasks = new Tasks(() => store, ai, (_id, text) => (streamed += text), () => settings)
   })
   afterEach(() => {
     server.closeAllConnections()

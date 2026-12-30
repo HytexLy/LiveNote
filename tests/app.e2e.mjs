@@ -3,7 +3,7 @@
 //   LIVENOTE_SHOTS      saves screenshots in this folder
 //   LIVENOTE_SPEECH     a 16 kHz WAV file to use as the microphone
 //   LIVENOTE_MODELS     a folder of downloaded speech models, needed with LIVENOTE_SPEECH
-//   LIVENOTE_ONLINE     also downloads a real outline from the SACE website
+//   LIVENOTE_ONLINE     also downloads real outlines from each state's website
 import assert from 'node:assert/strict'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
@@ -70,6 +70,8 @@ const asBlock = (graph) => '```graph\n' + JSON.stringify(graph) + '\n```'
 const requests = []
 let chatReply = ''
 let inOutline = false
+/** Whether the pretend server has LiveNote's own model. */
+let installed = false
 const jsonReply = (schema) => {
   if (schema.properties.graph) {
     const [, graph, explanation] = /```graph\n([\s\S]*?)\n```\s*([\s\S]*)/.exec(chatReply)
@@ -114,7 +116,17 @@ const jsonReply = (schema) => {
 const server = http.createServer(async (request, response) => {
   let body = ''
   for await (const part of request) body += part
+  if (request.url === '/api/pull') {
+    response.write(JSON.stringify({ status: 'pulling', digest: 'a', total: 100, completed: 40 }) + '\n')
+    await new Promise((done) => setTimeout(done, 1500))
+    installed = true
+    return response.end(JSON.stringify({ status: 'success' }) + '\n')
+  }
   if (request.url === '/api/tags') return response.end(JSON.stringify({ models: [{ name: 'test:latest' }] }))
+  if (request.url === '/api/show' && !installed && body.includes('note-1.0')) {
+    response.statusCode = 404
+    return response.end(JSON.stringify({ error: 'model not found' }))
+  }
   if (request.url === '/api/show') return response.end(JSON.stringify({ capabilities: ['completion', 'vision'] }))
   const chat = JSON.parse(body)
   requests.push(chat)
@@ -161,7 +173,7 @@ async function open() {
     if (['error', 'warning'].includes(message.type())) problems.push(message.text())
   })
   page.on('pageerror', (error) => problems.push(String(error)))
-  await page.locator('.app').waitFor()
+  await page.locator('.app, .welcome').waitFor()
 }
 
 const call = async (name, ...args) => {
@@ -207,8 +219,8 @@ async function step(name, run) {
 const steps = async () => {
   await step('starts without a login and with a strict content policy', async () => {
     await open()
-    await page.getByRole('heading', { name: 'Create your first notebook' }).waitFor()
-    await shot('01-first-run')
+    await page.getByRole('heading', { name: 'Welcome to LiveNote' }).waitFor()
+    await shot('01-welcome')
     const response = await page.evaluate(async () => (await fetch('/index.html')).headers.get('content-security-policy'))
     assert.match(response, /default-src 'none'/)
     const ran = await page.evaluate(() => {
@@ -220,15 +232,46 @@ const steps = async () => {
     assert.equal(ran, false)
     assert.ok(problems.length >= 1)
     problems = []
-    await call('setSettings', { ollamaUrl: `http://127.0.0.1:${server.address().port}`, ollamaModel: 'test:latest', theme: 'light' })
+    await call('setSettings', { ollamaUrl: `http://127.0.0.1:${server.address().port}`, theme: 'light' })
+    await page.reload()
+    await page.locator('.welcome').waitFor()
+  })
+
+  await step('asks where the student studies and sets up the AI with one button', async () => {
+    assert.equal(await button('Continue').isEnabled(), false)
+    await page.getByLabel('State or territory').selectOption({ label: 'South Australia' })
+    await page.getByRole('combobox', { name: /^Year/ }).selectOption({ label: 'Year 12' })
+    await button('Continue').click()
+    await button('Skip for now').waitFor()
+    await shot('01-welcome-ai')
+    await button('Set up the AI').click()
+    await page.getByText('downloading LiveNote’s study model (40%)').waitFor()
+    await shot('01-welcome-progress')
+    // Notes can be taken while it downloads.
+    await button('Start taking notes').click()
+    await page.getByRole('heading', { name: 'Create your first notebook' }).waitFor()
+    await page.locator('.toast', { hasText: 'Your study AI is ready.' }).waitFor()
+    await shot('01-first-run')
+    const { settings } = await call('boot')
+    assert.deepEqual([settings.region, settings.level, settings.showModels], ['SA', 'year12', false])
+    await call('setSettings', { ollamaModel: 'test:latest' })
     await page.reload()
     await page.locator('.app').waitFor()
   })
 
   await step('builds a tree of notebooks, stacked topics and notes', async () => {
     await button('Create a notebook').click()
+    // The website can't be reached, so the outline can be imported or skipped.
+    await app.evaluate(() => {
+      globalThis.realFetch = globalThis.fetch
+      globalThis.fetch = async () => { throw new Error('offline') }
+    })
     await page.getByRole('textbox', { name: 'Name' }).fill('Physics')
     await page.keyboard.press('Enter')
+    await modal().getByText('Couldn’t reach the official website').waitFor()
+    await shot('01-course-offline')
+    await button('Not now', modal()).click()
+    problems = []
     const add = async (parent, kind, name) => {
       const row = page.getByRole('treeitem', { name: parent, exact: true })
       await row.hover()
@@ -820,10 +863,10 @@ const steps = async () => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: paths })
     }, filePaths)
     await button('Settings').click()
-    await modal().locator('nav').getByRole('button', { name: 'SACE subjects' }).click()
+    await modal().locator('nav').getByRole('button', { name: 'Courses' }).click()
     await button('Add a subject', modal()).click()
     await modal().getByLabel('Subject', { exact: true }).fill('Physics')
-    await button('Add subject', modal()).click()
+    await button('Add without an outline', modal()).click()
     await choose(bad)
     await button('Import outline', modal()).click()
     // Messages must be usable while a dialog is open.
@@ -837,24 +880,11 @@ const steps = async () => {
     await modal().locator('.list-row', { hasText: 'Outline' }).waitFor()
     await button('Import past exams', modal()).click()
     await modal().locator('.list-row', { hasText: 'Past exam' }).waitFor()
-    if (LIVENOTE_ONLINE) {
-      const ids = (await call('subjects'))[0].docs.map((d) => d.id)
-      await button('Download outline', modal()).click()
-      await modal().getByRole('radio').first().waitFor({ timeout: 30_000 })
-      await shot('29-download')
-      await button('Download', modal()).click()
-      await page.locator('.toast', { hasText: 'Outline downloaded.' }).waitFor({ timeout: 60_000 })
-      const downloaded = (await call('subjects'))[0].docs.filter((d) => !ids.includes(d.id))
-      assert.equal(downloaded.length, 1)
-      console.log('  Downloaded:', downloaded[0].name)
-      await shot('30-subjects')
-      await button(`Delete ${downloaded[0].name}`, modal()).click()
-      await modal().locator('.list-row', { hasText: downloaded[0].name }).waitFor({ state: 'detached' })
-    }
+    await shot('30-subjects')
     await page.keyboard.press('Escape')
 
     await page.getByRole('treeitem', { name: 'Physics', exact: true }).click({ button: 'right' })
-    await page.getByRole('menuitem', { name: 'SACE subject…' }).click()
+    await page.getByRole('menuitem', { name: 'Choose course…' }).click()
     await modal().getByRole('combobox').selectOption({ label: 'Physics (Stage 2)' })
     await button('Save', modal()).click()
     await page.waitForFunction(() => !document.querySelector('dialog[open]'))
@@ -871,6 +901,66 @@ const steps = async () => {
     assert.match(JSON.stringify(requests.at(-1).messages), /Speed is a scalar/)
     await page.locator('.claim').last().scrollIntoViewIfNeeded()
     await shot('31-outline-check')
+  })
+
+  await step('finds and downloads the course for a new notebook', async () => {
+    const pdf = readFileSync(join(temp, 'note.pdf')).toString('base64')
+    await app.evaluate((_electron, file) => {
+      const pages = {
+        '/studying/subjects': '<a href="/studying/subjects/chemistry">Chemistry</a><a href="/studying/subjects/physics">Physics</a>',
+        '/web/chemistry': '<a href="/documents/1/a.pdf">Stage 1 Chemistry Subject Outline.pdf 1MB</a><a href="/documents/1/b.pdf">Stage 2 Chemistry Subject Outline.pdf 1MB</a><a href="/documents/1/c.pdf">Stage 2 Chemistry Subject Outline (for teaching in 2020).pdf 1MB</a>',
+        '/documents/1/b.pdf': Buffer.from(file, 'base64')
+      }
+      globalThis.fetch = async (url) => {
+        const body = pages[new URL(url).pathname]
+        return new Response(body ?? '', { status: body ? 200 : 404 })
+      }
+    }, pdf)
+    await button('New notebook').click()
+    await page.getByRole('textbox', { name: 'Name' }).fill('Year 12 Chem')
+    await page.keyboard.press('Enter')
+    await modal().getByText('Stage 2 Chemistry Subject Outline', { exact: true }).first().waitFor()
+    await shot('32-course')
+    await button('Download outline', modal()).click()
+    await page.locator('.toast', { hasText: 'Chemistry is ready.' }).waitFor()
+    const subject = (await call('subjects')).find((s) => s.name === 'Chemistry')
+    assert.equal(subject.stage, 'Stage 2')
+    assert.deepEqual(subject.docs.map((d) => d.name), ['Stage 2 Chemistry Subject Outline'])
+    const book = (await call('tree')).find((n) => n.title === 'Year 12 Chem')
+    assert.equal(book.subjectId, subject.id)
+    // Other names don't ask anything.
+    await button('New notebook').click()
+    await page.getByRole('textbox', { name: 'Name' }).fill('Shopping')
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(400)
+    assert.equal(await page.locator('dialog[open]').count(), 0)
+    for (const node of (await call('tree')).filter((n) => ['Year 12 Chem', 'Shopping'].includes(n.title))) await call('trashNode', node.id)
+    await call('purge')
+    await call('deleteSubject', subject.id)
+    await app.evaluate(() => { globalThis.fetch = globalThis.realFetch })
+    if (LIVENOTE_ONLINE) {
+      const failed = []
+      for (const region of ['SA', 'NT', 'VIC', 'QLD', 'WA', 'TAS', 'ACT', 'NSW']) {
+        try {
+          await call('setSettings', { region })
+          const courses = await call('listCourses')
+          const course = courses.find((c) => /^physics\b/i.test(c.name))
+          const stage = { SA: 'Stage 2', NT: 'Stage 2', VIC: 'Units 3 and 4', QLD: 'Units 3 and 4' }[region] ?? 'Year 12'
+          const { outlines } = await call('listOutlines', course.id, stage)
+          const outline = outlines.find((o) => !o.stage || o.stage === stage)
+          const id = await call('addSubject', `Physics ${region}`, stage)
+          await call('downloadOutline', id, outline.title, outline.url)
+          console.log(`  ${region}: ${courses.length} courses, downloaded “${outline.title}”`)
+          await call('deleteSubject', id)
+        } catch (error) {
+          failed.push(`${region}: ${error.message}`)
+        }
+      }
+      await call('setSettings', { region: 'SA' })
+      assert.deepEqual(failed, [])
+    }
+    await page.reload()
+    await page.locator('.app').waitFor()
   })
 
   await step('encrypts and deletes the Claude API key', async () => {
