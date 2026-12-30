@@ -2,12 +2,13 @@ import { FileText, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ModelInfo, Settings, Subject } from '../shared/types'
 import { LIVENOTE_MODEL } from '../shared/types'
+import { AccountSettings } from './Account'
 import { api } from './api'
 import { discardSaves, flushSaves } from './autosave'
 import { attempt, changeSettings, downloadModel, messageOf, openDialog, refreshAi, refreshSubjects, refreshTree, remember, toast, useStore } from './store'
 import { confirmDialog, formatDate, IconButton, Modal, plural, useLoad } from './ui'
 
-const TABS = { appearance: 'Appearance', ai: 'AI', subjects: 'SACE subjects', transcription: 'Transcription', backups: 'Backups', updates: 'Updates' }
+const TABS = { appearance: 'Appearance', ai: 'AI', subjects: 'SACE subjects', transcription: 'Transcription', backups: 'Backups', updates: 'Updates', account: 'Account' }
 export type SettingsTab = keyof typeof TABS
 
 export const openSettings = (tab: SettingsTab = 'appearance') =>
@@ -515,6 +516,7 @@ function SettingsDialog({ initial, close }: { initial: SettingsTab; close: () =>
           {tab === 'transcription' && <Transcription settings={settings!} />}
           {tab === 'backups' && <Backups settings={settings!} />}
           {tab === 'updates' && <Updates />}
+          {tab === 'account' && <AccountSettings />}
         </div>
       </div>
     </Modal>

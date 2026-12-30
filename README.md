@@ -1,6 +1,6 @@
 # LiveNote
 
-A Windows note-taking app for SACE students. There's no login, and your notes are saved on your PC as you type.
+A Windows note-taking app for SACE students. You don't need an account, and your notes are saved on your PC as you type.
 
 ## Features
 
@@ -11,6 +11,7 @@ A Windows note-taking app for SACE students. There's no login, and your notes ar
 - **Transcripts:** speech is turned into text on your PC. The audio isn't kept.
 - **AI:** chat, accuracy and SACE outline checks, equations and suggestions. Transcripts and replies of more than 100 words are added as summaries, which you see first. Notes only change when you approve it.
 - **AI graphs:** describe a graph (such as “an exothermic reaction pathway”) in the AI panel to preview it. To change a graph, click it and describe the change, or double-click it to edit it by hand. Graphs with made-up values are labelled as examples.
+- **Accounts (optional):** create an account with an email and password in Settings > Account. It doesn't sync or lock your notes yet.
 - **Practice:** summary sheets, flashcards, quizzes and exam-style questions with marking and solutions
 
 ## Install
@@ -27,6 +28,7 @@ Version 1.0.0 can't update itself, so install 1.1.0 over it. Your notes are kept
 
 ## Privacy and limits
 
+- If you create an account, your email and a hashed copy of your password are stored online with Supabase, in Sydney. Your notes are never sent there. You can delete your account in Settings > Account.
 - Notes, transcripts, outlines and exams are stored on your PC. If you use Claude or an online Ollama model, the content needed for each AI request is sent online.
 - If Claude declines a request, another Claude model may answer it. You can turn this off in Settings > AI. LiveNote never switches between Ollama and Claude by itself.
 - Updates come from this repository's GitHub releases, so GitHub can see your IP address and app version. Your notes and settings are never sent.
@@ -48,9 +50,20 @@ Use a current version of Node.js (tested with 24).
 
 The options for `test:app` are at the top of `tests/app.e2e.mjs`.
 
+### Accounts
+
+Accounts use a [Supabase](https://supabase.com) project. Its address and publishable key are at the top of `src/main/account.ts`. That key is safe to publish, but never add a secret key. To use another project, change those two values and run the SQL in `supabase/migrations` in it.
+
+Before other people can sign up, the project needs these settings, because Supabase's built-in emails only go to its own team members:
+
+1. In **Authentication > Emails**, set up custom SMTP with an email-sending service.
+2. In the **Confirm sign up** and **Reset password** templates, show the code by adding `{{ .Token }}`. LiveNote asks for the code, so the link isn't needed.
+
+If you turn off **Confirm email**, people can sign up without a code, but also with an address that isn't theirs.
+
 ### Publishing an update
 
-Updates only work if this repository is public, because LiveNote has no login. This also makes its code public.
+Updates only work if this repository is public, because LiveNote doesn't sign in to GitHub. This also makes its code public.
 
 1. Increase `version` in `package.json` (for example, with `npm version patch --no-git-tag-version`).
 2. Run `npm run dist`. This only builds the files and doesn't publish anything.

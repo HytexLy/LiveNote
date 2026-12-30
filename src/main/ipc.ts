@@ -1,12 +1,13 @@
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, dialog, nativeTheme, safeStorage, shell, type BrowserWindow } from 'electron'
+import { app, dialog, nativeTheme, net, safeStorage, shell, type BrowserWindow } from 'electron'
 import type { Rating } from '../shared/schedule'
 import type {
   Attempt, ChatRequest, DocNode, GenerateRequest, MainEvent, MarkRequest, NodeKind, Provider, Settings
 } from '../shared/types'
 import { LIVENOTE_MODEL } from '../shared/types'
+import { ACCOUNT_SERVER, Accounts } from './account'
 import { Ai } from './ai'
 import { dailyBackup, listBackups, manualBackup, restoreBackup } from './backup'
 import { Store } from './db'
@@ -45,6 +46,34 @@ export interface Context {
 export function createServices(ctx: Context) {
   let store = new Store(join(ctx.dataDir, 'livenote.db'))
   const keyFile = join(ctx.dataDir, 'claude-key.bin')
+
+  // Kept out of the database, so backups never include it.
+  const sessionFile = join(ctx.dataDir, 'account.bin')
+  const testServer = process.env.LIVENOTE_DATA_DIR && process.env.LIVENOTE_ACCOUNTS_URL
+  const accounts = new Accounts(
+    {
+      read: async () => {
+        if (!existsSync(sessionFile)) return null
+        try {
+          return (await safeStorage.decryptStringAsync(await readFile(sessionFile))).result
+        } catch (error) {
+          // Signing in again fixes this, so there's nothing for the user to do here.
+          console.error('The saved sign-in couldn’t be read:', error)
+          return null
+        }
+      },
+      write: async (text) => {
+        if (text === null) return rm(sessionFile, { force: true })
+        if (!(await safeStorage.isAsyncEncryptionAvailable())) {
+          throw new Error('Windows encryption isn’t available, so LiveNote can’t keep you signed in safely.')
+        }
+        await writeFile(sessionFile, await safeStorage.encryptStringAsync(text))
+      }
+    },
+    testServer ? { ...ACCOUNT_SERVER, url: testServer } : ACCOUNT_SERVER,
+    // Follows the Windows proxy settings, which many schools use.
+    (url, options) => net.fetch(String(url), options)
+  )
 
   const defaults: Settings = {
     theme: 'system',
@@ -138,6 +167,18 @@ export function createServices(ctx: Context) {
       }
       await writeFile(keyFile, await safeStorage.encryptStringAsync(key.trim()))
     },
+
+    // Account
+    account: () => accounts.current(),
+    signUp: (email: string, password: string) => accounts.signUp(email, password),
+    confirmEmail: (email: string, code: string) => accounts.confirmEmail(email, code),
+    resendCode: (email: string) => accounts.resendCode(email),
+    signIn: (email: string, password: string) => accounts.signIn(email, password),
+    sendReset: (email: string) => accounts.sendReset(email),
+    resetPassword: (email: string, code: string, password: string) => accounts.resetPassword(email, code, password),
+    signOut: () => accounts.signOut(),
+    changePassword: (current: string, next: string) => accounts.changePassword(current, next),
+    deleteAccount: (password: string) => accounts.deleteAccount(password),
 
     // Notes
     tree: () => store.tree(),
