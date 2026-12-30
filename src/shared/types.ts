@@ -95,7 +95,7 @@ export interface AiStatus {
   ready: boolean
   /** The chosen Ollama model isn’t downloaded. */
   missing?: boolean
-  /** LiveNote can get this AI ready by itself. */
+  /** Quillium can get this AI ready by itself. */
   canSetUp?: boolean
   message?: string
 }

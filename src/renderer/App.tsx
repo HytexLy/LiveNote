@@ -139,7 +139,7 @@ function NoNote() {
   ) : (
     <div className="empty">
       <h1>Create your first notebook</h1>
-      <p>Use one for each subject and name it after the subject, such as Physics. LiveNote can then find the course outline for you. Everything is saved on this PC as you type.</p>
+      <p>Use one for each subject and name it after the subject, such as Physics. Quillium can then find the course outline for you. Everything is saved on this PC as you type.</p>
       <button type="button" className="primary" onClick={() => void addNode('notebook', null)}>Create a notebook</button>
     </div>
   )
