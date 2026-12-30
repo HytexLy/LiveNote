@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect x="16" y="16" width="480" height="480" rx="100" fill="#0f5c5e"/>
+  <!-- highlighter stroke the quill has just written -->
+  <path d="M150 401 L408 387 L411 431 L153 445 Z" fill="#ffe45c"/>
+  <g transform="rotate(42 256 256)">
+    <!-- long curved vane, with a split on each side -->
+    <path fill="#fff" d="M290 8
+      C330 78 340 150 326 218
+      L286 236 L322 248
+      C310 300 288 336 254 364
+      C214 340 190 296 188 238
+      L228 256 L192 196
+      C200 120 232 56 290 8 Z"/>
+    <path d="M272 72 Q272 230 254 366" fill="none" stroke="#0f5c5e" stroke-width="11" stroke-linecap="round"/>
+    <!-- bare shaft and cut nib -->
+    <path fill="#fff" d="M245 356 L264 354 Q263 420 250 482 L244 462 Q247 406 245 356 Z"/>
+  </g>
+</svg>
