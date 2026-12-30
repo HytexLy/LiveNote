@@ -3,7 +3,7 @@ import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 
-// LiveNote's window always loads KaTeX's .woff2 fonts, so the older .woff and .ttf copies are left out.
+// Quillium's window always loads KaTeX's .woff2 fonts, so the older .woff and .ttf copies are left out.
 const woff2OnlyKatex = (): Plugin => ({
   name: 'woff2-only-katex',
   enforce: 'pre',
@@ -16,7 +16,7 @@ const woff2OnlyKatex = (): Plugin => ({
 export default defineConfig({
   main: {
     build: {
-      // The AI and document libraries are bundled in, so shrinking them makes LiveNote smaller and quicker to start.
+      // The AI and document libraries are bundled in, so shrinking them makes Quillium smaller and quicker to start.
       minify: true,
       rollupOptions: {
         input: {

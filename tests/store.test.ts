@@ -1,9 +1,9 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { dailyBackup, listBackups, manualBackup, restoreBackup } from '../src/main/backup'
+import { dailyBackup, defaultBackupDir, listBackups, manualBackup, restoreBackup } from '../src/main/backup'
 import { Store } from '../src/main/db'
 import type { DocNode } from '../src/shared/types'
 
@@ -179,7 +179,7 @@ test('backs up and restores everything', () => {
   const before = listBackups(backups).find((b) => b.name.includes('before restore'))!
   const bad = join(dir, 'bad.livenote')
   writeFileSync(bad, 'not a database')
-  expect(() => restoreBackup(store, bad, backups, (p) => new Store(p), reopen)).toThrow('isn’t a LiveNote backup')
+  expect(() => restoreBackup(store, bad, backups, (p) => new Store(p), reopen)).toThrow('isn’t a Quillium backup')
 
   // If opening the backup fails, the current notes come back.
   let calls = 0
@@ -189,4 +189,16 @@ test('backs up and restores everything', () => {
   }
   expect(() => restoreBackup(store, before.path, backups, failOnce, reopen)).toThrow('failed')
   expect(store.tree()[0].title).toBe('Original')
+})
+
+test('keeps using the backups made under the old name', () => {
+  expect(defaultBackupDir(dir)).toBe(join(dir, 'Quillium Backups'))
+  mkdirSync(join(dir, 'LiveNote Backups'))
+  expect(defaultBackupDir(dir)).toBe(join(dir, 'LiveNote Backups'))
+
+  const backups = defaultBackupDir(dir)
+  for (let day = 1; day <= 14; day++) writeFileSync(join(backups, `LiveNote 2020-01-${String(day).padStart(2, '0')}.livenote`), '')
+  dailyBackup(store, backups)
+  // Old daily backups count towards the 14 that are kept.
+  expect(listBackups(backups)).toHaveLength(14)
 })

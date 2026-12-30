@@ -5,6 +5,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, 
 import type { MainEvent } from '../shared/types'
 import { ASSET_SCHEME, createServices, type Services } from './ipc'
 import { createUpdater } from './updater'
+import { defaultBackupDir } from './backup'
 
 const APP_ORIGIN = 'app://livenote'
 const DEV_URL = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
@@ -15,6 +16,10 @@ const CSP = [
 ].join('; ')
 const SAVE_TIMEOUT = 5_000
 const TRANSCRIBE_TIMEOUT = 20_000
+
+// The app used to be called LiveNote. Its data stays in the folder of that name, so people keep their notes, settings
+// and sign-in after updating. For the same reason, the app ID, database name and page address haven't changed.
+app.setPath('userData', join(app.getPath('appData'), 'LiveNote'))
 
 // Lets tests run without using the user's own notes or backups.
 const testDir = process.env.LIVENOTE_DATA_DIR
@@ -52,7 +57,7 @@ function createWindow(): void {
     minWidth: 760,
     minHeight: 520,
     show: false,
-    title: 'LiveNote',
+    title: 'Quillium',
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#1A2326' : '#EEF2F1',
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
@@ -87,7 +92,7 @@ function createWindow(): void {
     services?.transcriber.stop()
     const { response } = await dialog.showMessageBox(win, {
       type: 'error',
-      message: 'LiveNote stopped working',
+      message: 'Quillium stopped working',
       detail: 'Everything up to the last autosave is safe.',
       buttons: ['Reload', 'Close']
     })
@@ -111,7 +116,7 @@ function createWindow(): void {
 /** Asks the page to save its changes. Returns an error message if it can't. */
 function savePage(): Promise<string | null> {
   return new Promise((done) => {
-    const timer = setTimeout(() => finish('LiveNote didn’t respond.'), SAVE_TIMEOUT)
+    const timer = setTimeout(() => finish('Quillium didn’t respond.'), SAVE_TIMEOUT)
     const finish = (error: string | null) => {
       clearTimeout(timer)
       savedReply = null
@@ -227,7 +232,7 @@ else {
     try {
       services = createServices({
         dataDir,
-        defaultBackupDir: testDir ? join(testDir, 'backups') : join(app.getPath('documents'), 'LiveNote Backups'),
+        defaultBackupDir: testDir ? join(testDir, 'backups') : defaultBackupDir(app.getPath('documents')),
         window: () => win,
         emit,
         onSaved: (error) => savedReply?.(error),
@@ -237,7 +242,7 @@ else {
         }
       })
     } catch (error) {
-      dialog.showErrorBox('LiveNote couldn’t open your notes', `${(error as Error).message}\n\nYour notes are stored in:\n${dataDir}`)
+      dialog.showErrorBox('Quillium couldn’t open your notes', `${(error as Error).message}\n\nYour notes are stored in:\n${dataDir}`)
       canClose = true
       app.quit()
       return

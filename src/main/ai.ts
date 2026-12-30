@@ -38,7 +38,7 @@ const isCloudModel = (model: { name: string; remote_host?: string }) => !!model.
 
 /**
  * What Ollama's `format` should be. Ollama makes models write the schema's keys in its own order, which
- * stops LiveNote's model drawing graphs (it learned the keys in another order), so it only gets plain JSON.
+ * stops Quillium's model drawing graphs (it learned the keys in another order), so it only gets plain JSON.
  * Replies are still checked against the schema afterwards.
  */
 export function ollamaFormat(model: string, schema: Schema): Schema | 'json' {

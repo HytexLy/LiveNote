@@ -44,7 +44,7 @@ export function HistoryDialog({ noteId, close }: { noteId: string; close: () => 
       }
     >
       {versions.error && <p className="notice error" role="alert">{versions.error}</p>}
-      {empty && <p>There are no earlier versions yet. LiveNote saves them as you edit.</p>}
+      {empty && <p>There are no earlier versions yet. Quillium saves them as you edit.</p>}
       {!empty && (
         <div className="history">
           <ul className="plain-list">

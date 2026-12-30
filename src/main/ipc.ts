@@ -2,6 +2,8 @@ import { readFile, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, dialog, nativeTheme, net, safeStorage, shell, type BrowserWindow } from 'electron'
+import { teachingYear } from '../shared/courses'
+import { LEVEL_IDS, REGION_IDS, type Region } from '../shared/regions'
 import type { Rating } from '../shared/schedule'
 import type {
   Attempt, ChatRequest, DocNode, GenerateRequest, MainEvent, MarkRequest, NodeKind, Provider, Settings
@@ -41,7 +43,7 @@ export interface Context {
   /** Called once the page has saved its changes. */
   onSaved: (error: string | null) => void
   updater: ReturnType<typeof createUpdater>
-  /** Saves everything, then restarts LiveNote to install an update. */
+  /** Saves everything, then restarts Quillium to install an update. */
   restartToUpdate: () => void
 }
 
@@ -67,7 +69,7 @@ export function createServices(ctx: Context) {
       write: async (text) => {
         if (text === null) return rm(sessionFile, { force: true })
         if (!(await safeStorage.isAsyncEncryptionAvailable())) {
-          throw new Error('Windows encryption isn’t available, so LiveNote can’t keep you signed in safely.')
+          throw new Error('Windows encryption isn’t available, so Quillium can’t keep you signed in safely.')
         }
         await writeFile(sessionFile, await safeStorage.encryptStringAsync(text))
       }
@@ -327,7 +329,7 @@ export function createServices(ctx: Context) {
         ;[source] = await openDialog({
           title: 'Choose a backup',
           properties: ['openFile'],
-          filters: [{ name: 'LiveNote backups', extensions: ['livenote'] }]
+          filters: [{ name: 'Quillium backups', extensions: ['livenote'] }]
         })
         if (!source) return false
       } else if (!listBackups(dir).some((b) => b.path === source)) throw new Error('That backup no longer exists.')

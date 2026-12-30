@@ -69,7 +69,7 @@ export class Transcriber {
     this.stopWorker()
     this.loadedModel = model
     this.update({ state: 'loading', progress: undefined, message: undefined })
-    const worker = utilityProcess.fork(join(import.meta.dirname, 'whisperWorker.js'), [], { serviceName: 'LiveNote transcription' })
+    const worker = utilityProcess.fork(join(import.meta.dirname, 'whisperWorker.js'), [], { serviceName: 'Quillium transcription' })
     this.worker = worker
     worker.on('message', (reply: WorkerReply) => {
       if (worker === this.worker) this.receive(reply)

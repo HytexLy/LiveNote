@@ -1,12 +1,12 @@
-# LiveNote
+# Quillium
 
-A Windows note-taking app for SACE students. You don't need an account, and your notes are saved on your PC as you type.
+A Windows note-taking app for Australian students in Years 11 and 12 and at university. You don't need an account, and your notes are saved on your PC as you type.
 
 ## Features
 
 - **Notes:** text, font sizes, colours, highlights, tables, equations (including chemistry), sketches, graphs and images
 - **Equations:** click an equation to edit it in the note. Press Space to add words and units, such as `ms^-1 @ 69* below the horizontal`. The button beside it opens the full editor.
-- **Vectors:** projectile paths, velocity triangles and vector addition. Describe them in the AI panel and LiveNote works them out without AI, or add vectors by hand in the graph window.
+- **Vectors:** projectile paths, velocity triangles and vector addition. Describe them in the AI panel and Quillium works them out without AI, or add vectors by hand in the graph window.
 - **Organisation:** notebooks, stacked topics, search, page history, trash and daily backups
 - **Transcripts:** speech is turned into text on your PC. The audio isn't kept.
 - **Your course:** LiveNote asks which state you study in. Name a notebook after a subject, such as Physics, and it offers to download the official course outline.
@@ -17,9 +17,11 @@ A Windows note-taking app for SACE students. You don't need an account, and your
 
 ## Install
 
-Run `dist/LiveNote-Setup-1.1.0.exe`. This file isn't in Git, so you can build it using the steps below or share it directly. The installer isn't code-signed, so Windows may show a warning.
+Build the installer using the steps below, then run `dist/Quillium-Setup-<version>.exe`. The installer isn't code-signed, so Windows may show a warning.
 
-Version 1.0.0 can't update itself, so install 1.1.0 over it. Your notes are kept. After that, LiveNote checks for updates when it opens, downloads them in the background, and installs them when you close it or choose **Restart to update**. Windows may ask for permission. You can also check in Settings > Updates.
+Quillium was called LiveNote. Installing it over LiveNote keeps your notes, settings and sign-in. They stay in the `LiveNote` folder in `%APPDATA%`, and backups keep going to `Documents\LiveNote Backups` if you already have that folder.
+
+Version 1.0.0 can't update itself, so install the newer version over it. After that, Quillium checks for updates when it opens, downloads them in the background, and installs them when you close it or choose **Restart to update**. Windows may ask for permission. You can also check in Settings > Updates.
 
 ## Set up
 
@@ -49,7 +51,7 @@ In Settings > AI, you can use Claude with your own API key. Under **Advanced**, 
 
 - If you create an account, your email and a hashed copy of your password are stored online with Supabase, in Sydney. Your notes are never sent there. You can delete your account in Settings > Account.
 - Notes, transcripts, outlines and exams are stored on your PC. If you use Claude or an online Ollama model, the content needed for each AI request is sent online.
-- If Claude declines a request, another Claude model may answer it. You can turn this off in Settings > AI. LiveNote never switches between Ollama and Claude by itself.
+- If Claude declines a request, another Claude model may answer it. You can turn this off in Settings > AI. Quillium never switches between Ollama and Claude by itself.
 - Updates come from this repository's GitHub releases, so GitHub can see your IP address and app version. Your notes and settings are never sent.
 - Many formulas in course outlines are pictures that LiveNote can't read, so check those yourself.
 - AI results can be wrong. Marks and grades are estimates, not official results.
@@ -76,20 +78,20 @@ Accounts use a [Supabase](https://supabase.com) project. Its address and publish
 Before other people can sign up, the project needs these settings, because Supabase's built-in emails only go to its own team members:
 
 1. In **Authentication > Emails**, set up custom SMTP with an email-sending service.
-2. In the **Confirm sign up** and **Reset password** templates, show the code by adding `{{ .Token }}`. LiveNote asks for the code, so the link isn't needed.
+2. In the **Confirm sign up** and **Reset password** templates, show the code by adding `{{ .Token }}`. Quillium asks for the code, so the link isn't needed.
 
 If you turn off **Confirm email**, people can sign up without a code, but also with an address that isn't theirs.
 
 ### Publishing an update
 
-Updates only work if this repository is public, because LiveNote doesn't sign in to GitHub. This also makes its code public.
+Updates only work if this repository is public, because Quillium doesn't sign in to GitHub. This also makes its code public.
 
 1. Increase `version` in `package.json` (for example, with `npm version patch --no-git-tag-version`).
 2. Run `npm run dist`. This only builds the files and doesn't publish anything.
 3. On GitHub, create a release with a tag that matches the version, such as `v1.1.1`.
-4. Upload `LiveNote-Setup-<version>.exe` and `latest.yml` from `dist/`. Both must come from the same build.
+4. Upload `Quillium-Setup-<version>.exe` and `latest.yml` from `dist/`. Both must come from the same build.
 5. Publish it as a normal release, not a draft or pre-release.
 
-LiveNote updates from the newest release that has a `latest.yml` file, so releases without one are skipped. An update is only offered when that file's version is higher than the installed version.
+Quillium updates from the newest release that has a `latest.yml` file, so releases without one are skipped. An update is only offered when that file's version is higher than the installed version.
 
 Instead of steps 2–4, you can run `npm run release` with a `GH_TOKEN` environment variable set to a GitHub token that can write to this repository. It builds the app and uploads both files to a draft release tagged `v<version>`, which you then publish.

@@ -187,7 +187,7 @@ function DeleteAccount({ done }: { done: () => void }) {
   return (
     <form className="stack" onSubmit={remove}>
       <h3>Delete account</h3>
-      <p className="hint">This permanently deletes your email and password from LiveNote’s account server. Your notes are kept.</p>
+      <p className="hint">This permanently deletes your email and password from Quillium’s account server. Your notes are kept.</p>
       <Password label="Your password" value={password} onChange={setPassword} />
       <Problem error={error} />
       <button className="fit danger-text" disabled={busy || !password}>Delete account</button>
@@ -203,7 +203,7 @@ export function AccountSettings() {
   return (
     <>
       <p className="notice">
-        You don’t need an account to use LiveNote. Notes stay on this PC: an account doesn’t sync them yet, or stop other people using this PC from opening them.
+        You don’t need an account to use Quillium. Notes stay on this PC: an account doesn’t sync them yet, or stop other people using this PC from opening them.
       </p>
       {account.data ? (
         <>

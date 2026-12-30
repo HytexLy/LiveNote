@@ -82,7 +82,7 @@ export interface Settings {
   showModels: boolean
 }
 
-/** Someone who has signed in to LiveNote. */
+/** Someone who has signed in to Quillium. */
 export interface Account { email: string; createdAt: number }
 
 export interface ModelInfo { id: string; label: string; online: boolean }
@@ -100,7 +100,7 @@ export interface AiStatus {
   message?: string
 }
 
-/** LiveNote’s own Ollama model, fine-tuned for SACE notes, graphs and equations. */
+/** Quillium’s own Ollama model, fine-tuned for SACE notes, graphs and equations. */
 export const LIVENOTE_MODEL = 'hytexly/note-1.0:latest'
 
 /** How far setting up the AI has got. Percent is null when it isn't known. */
